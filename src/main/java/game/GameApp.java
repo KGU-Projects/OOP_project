@@ -19,6 +19,7 @@ import game.ui.BaseScreen;
 import game.ui.ScreenManager;
 import game.ui.components.NicknamePopup;
 import game.ui.screens.CutsceneScreen;
+import game.ui.screens.CodeTypingMiniGameScreen;
 import game.ui.screens.GameScreen;
 import game.ui.screens.LoadScreen;
 import game.ui.screens.QuizScreen;
@@ -74,6 +75,7 @@ public class GameApp {
             screenManager.register(ScreenType.START, new StartScreen(screenManager));
             screenManager.register(ScreenType.GAME, new GameScreen(screenManager, gameService, imageLoader));
             screenManager.register(ScreenType.QUIZ, new QuizScreen(screenManager));
+            screenManager.register(ScreenType.CODE_MINIGAME, new CodeTypingMiniGameScreen(screenManager));
             screenManager.register(ScreenType.LOAD, new LoadScreen(screenManager, gameService));
             screenManager.register(ScreenType.CUTSCENE,
                     new CutsceneScreen(screenManager, cutsceneRepository, imageLoader));

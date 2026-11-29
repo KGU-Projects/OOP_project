@@ -35,7 +35,7 @@ import java.util.Set;
  * GameService 자체는 쓰지 않으므로 PR #33이 병합되기 전에도 컴파일·실행된다 (실제 엔진과의 통합은 별도 점검).
  *
  * 확인: 적 HP 3→2→1→0과 승리 화면의 빈 하트, 다음 문제 중복 없음, 결과 문구(HP 감소 설명 없음, 시간 초과 제목 중복 없음),
- * 사망 시 정답·해설 비공개와 GAME OVER, 미니게임 성공 뒤 같은 문제·HP 2·새 타이머, 회복 질문 두 선택, 전투 중단 뒤 HP 유지,
+ * 사망 시 정답·해설 비공개와 GAME OVER, 미니게임 성공 뒤 같은 문제·HP 전체 회복·새 타이머, 회복 질문 두 선택, 전투 중단 뒤 HP 유지,
  * 시간 초과는 엔진 timeOut 1회.
  * PASS / FAIL을 구분하고, 화면이 없는 환경이면 SKIP을 출력한다(통과로 세지 않음).
  */
@@ -134,7 +134,7 @@ public final class QuizBattleFlowCheck {
 
         boolean revive() {
             reviveCalls++;
-            return state.isDead() && state.heal(2);
+            return state.isDead() && state.heal(state.getMaxHp());
         }
 
         int enemyHp() {
@@ -362,7 +362,7 @@ public final class QuizBattleFlowCheck {
         sleep(150);
         click("popupSecondary");
 
-        // ===== 5. 사망: 정답·해설 비공개, GAME OVER, 미니게임 성공 후 같은 문제·HP 2·새 타이머
+        // ===== 5. 사망: 정답·해설 비공개, GAME OVER, 미니게임 성공 후 같은 문제·HP 전체 회복·새 타이머
         Engine e3 = new Engine(new GameState(stage, 3, null), pool);
         startBattle(e3, 20);
         click(right());
@@ -382,10 +382,21 @@ public final class QuizBattleFlowCheck {
         check(exits.equals(List.of(QuizBattleController.ExitReason.MINIGAME)) && e3.cancelCalls == 0 && e3.current != null && e3.current.getId() == deadId,
                 "미니게임 이동 → 현재 문제 #" + deadId + " 와 대상이 지워지지 않는다 (cancel " + e3.cancelCalls + "회)");
         check(launcher.isWaitingForMinigame() && !launcher.isBattleActive(), "런처: 미니게임 대기");
+        boolean[] returnedToGameOver = new boolean[1];
+        edt(() -> returnedToGameOver[0] = launcher.returnToGameOver());
+        check(returnedToGameOver[0] && screen.getPopup() == QuizScreen.PopupType.GAME_OVER
+                        && launcher.isBattleActive() && !launcher.isWaitingForMinigame(),
+                "미니게임 포기 → 기존 GAME OVER 선택 화면 복귀");
+        click("popupPrimary"); // 재도전 대신 다시 미니게임으로 이동
+        check(exits.equals(List.of(QuizBattleController.ExitReason.MINIGAME, QuizBattleController.ExitReason.MINIGAME))
+                        && e3.cancelCalls == 0,
+                "GAME OVER에서 미니게임 재진입 시 전투 상태 유지");
         boolean[] ok = new boolean[1];
         edt(() -> ok[0] = launcher.resumeAfterMinigame());
         sleep(400);
-        check(ok[0] && e3.reviveCalls == 1 && e3.state.getHp() == 2 && hearts("playerHearts").getHp() == 2, "미니게임 성공 → 엔진 reviveAfterMinigame, HP 2");
+        check(ok[0] && e3.reviveCalls == 1 && e3.state.getHp() == e3.state.getMaxHp()
+                        && hearts("playerHearts").getHp() == e3.state.getMaxHp(),
+                "미니게임 성공 → 엔진 reviveAfterMinigame, HP 전체 회복");
         check(screen.getCurrentQuiz().getId() == deadId && e3.enemyHp() == enemyBefore && hearts("monsterHearts").getHp() == enemyBefore, "같은 문제·같은 몬스터 HP (" + enemyBefore + ")");
         check(screen.getPhase() == QuizScreen.Phase.ANSWERING && screen.getPopup() == null && !showing("resultTitle") && screen.getRemainingSeconds() >= 19,
                 "정답 미공개 상태로 문제 표시, 새 20초 타이머 (TIME " + screen.getRemainingSeconds() + ")");

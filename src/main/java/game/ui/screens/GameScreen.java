@@ -405,7 +405,8 @@ public class GameScreen extends BaseScreen {
                 () -> initialConsumed.compareAndSet(false, true) ? opened : gameService.getCurrentQuiz(),
                 gameService::submitAnswer,
                 this::toJudgement,
-                gameService::cancelQuiz);
+                gameService::cancelQuiz)
+                .withMinigameRevive(gameService::reviveAfterMinigame);
 
         launcher.startBattle(rules, "플레이어", source.getType().name(), QUIZ_TIME_LIMIT_SECONDS, this::onQuizBattleExit);
     }
@@ -430,9 +431,29 @@ public class GameScreen extends BaseScreen {
                 }
             }
             case STAGE_SELECT -> screenManager.show(ScreenType.START);
+            case MINIGAME -> openCodeMiniGame();
+            case MAIN_MENU -> screenManager.show(ScreenType.START);
             case VICTORY, NO_QUIZ, ABORTED, GO_RECOVER -> {
             }
         }
+    }
+
+    private void openCodeMiniGame() {
+        if (!(screenManager.getScreen(ScreenType.CODE_MINIGAME) instanceof CodeTypingMiniGameScreen miniGame)) {
+            throw new IllegalStateException("코드 타자 미니게임 화면이 등록되어 있지 않습니다");
+        }
+        miniGame.begin(
+                () -> {
+                    if (quizLauncher == null || !quizLauncher.resumeAfterMinigame()) {
+                        miniGame.showTransitionError("전투 화면으로 돌아가지 못했습니다.");
+                    }
+                },
+                () -> {
+                    if (quizLauncher == null || !quizLauncher.returnToGameOver()) {
+                        miniGame.showTransitionError("GAME OVER 화면으로 돌아가지 못했습니다.");
+                    }
+                });
+        screenManager.show(ScreenType.CODE_MINIGAME);
     }
 
     private QuizBattleLauncher getOrCreateQuizLauncher() {

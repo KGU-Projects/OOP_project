@@ -157,7 +157,7 @@ public final class QuizBattleController implements QuizScreen.QuizListener {
         }
 
         /**
-         * 미니게임에 성공했을 때 플레이어를 되살린다 (GameService.reviveAfterMinigame: HP 2). 되살렸으면 true.
+         * 미니게임에 성공했을 때 플레이어를 되살린다 (GameService에서는 최대 HP까지 회복). 되살렸으면 true.
          * 지원하지 않는 규칙은 false를 돌려주며, 그러면 같은 문제로 돌아오지 않는다.
          */
         default boolean reviveAfterMinigame() {
@@ -264,6 +264,17 @@ public final class QuizBattleController implements QuizScreen.QuizListener {
         awaitingJudgement = true;
         screen.resumeQuizAfterRevive(currentQuiz, questionCount, timeLimitSeconds);
         refreshHp(); // HP 2 반영 (회복 효과)
+        return true;
+    }
+
+    /** Failed or abandoned mini-game returns to the existing GAME OVER choices. */
+    public boolean returnToGameOverAfterMinigame() {
+        if (lastExit != ExitReason.MINIGAME || outcome != Outcome.DEFEAT) {
+            return false;
+        }
+        screen.setQuizListener(this);
+        finishReported = false;
+        lastExit = null;
         return true;
     }
 

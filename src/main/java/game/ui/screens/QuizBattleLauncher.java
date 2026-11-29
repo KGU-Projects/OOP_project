@@ -80,7 +80,7 @@ public final class QuizBattleLauncher {
     }
 
     /**
-     * 미니게임에 성공했을 때 호출한다. 퀴즈 화면으로 돌아와 플레이어를 되살리고(GameService.reviveAfterMinigame, HP 2)
+     * 미니게임에 성공했을 때 호출한다. 퀴즈 화면으로 돌아와 플레이어를 되살리고(GameService.reviveAfterMinigame, HP 전체)
      * 죽기 직전의 같은 문제를 새 제한시간으로 다시 낸다. 몬스터의 남은 HP는 그대로다. 되살리지 못하면 false를 돌려주고
      * 화면은 바꾸지 않는다. 미니게임 실패·포기 처리는 이 메서드가 아니라 게임 로직이 정한다.
      */
@@ -97,6 +97,23 @@ public final class QuizBattleLauncher {
         suspendedReturnTo = null;
         active = controller;
         returnTo = back;
+        screenManager.show(ScreenType.QUIZ);
+        return true;
+    }
+
+    /** Restores the suspended GAME OVER screen after the player gives up the mini-game. */
+    public boolean returnToGameOver() {
+        if (suspended == null) {
+            return false;
+        }
+        QuizBattleController controller = suspended;
+        if (!controller.returnToGameOverAfterMinigame()) {
+            return false;
+        }
+        active = controller;
+        returnTo = suspendedReturnTo;
+        suspended = null;
+        suspendedReturnTo = null;
         screenManager.show(ScreenType.QUIZ);
         return true;
     }

@@ -36,8 +36,6 @@ public class GameService {
     private static final int ENEMY_DAMAGE = 1;
     // 파일에 적 HP가 0이면 이걸로
     private static final int DEFAULT_ENEMY_HP = 3;
-    // 미니게임 성공 시 회복량
-    private static final int MINIGAME_HEAL = 2;
     // 일반 상자랑 같은 점수
     private static final int KEY_CHEST_SCORE = 50;
 
@@ -216,7 +214,11 @@ public class GameService {
 
     public GameObject.InteractionOutcome updatePlayer(double dt) {
         if (state == null || state.isDead() || state.isStageCleared()) return GameObject.InteractionOutcome.none();
-        GameObject.InteractionOutcome outcome = state.getPlayer().update(dt, state);
+        Player player = state.getPlayer();
+        GameObject.InteractionOutcome outcome = player.update(dt, state);
+        if (player.consumeJumpStarted()) {
+            AudioManager.getInstance().play(Sound.JUMP);
+        }
         // 출구 들어왔는데 몬스터 남았거나 열쇠 없으면 클리어 취소
         if (outcome.type() == GameObject.EffectType.STAGE_CLEAR && !canClearStage()) {
             state.setStageCleared(false);
@@ -442,12 +444,12 @@ public class GameService {
         return state.getHp() == 1 && state.getItemCount(ItemType.HEALTH_POTION) > 0;
     }
 
-    /** 미니게임 성공하면 회복하고 하던 전투로 */
+    /** 미니게임 성공하면 체력을 모두 회복하고 하던 전투로 */
     public boolean reviveAfterMinigame() {
         if (state == null || !state.isDead()) {
             return false;
         }
-        state.heal(MINIGAME_HEAL);
+        state.heal(state.getMaxHp());
         return true;
     }
 
