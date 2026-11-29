@@ -24,10 +24,12 @@ import java.util.List;
 public class StartScreen extends BaseScreen {
 
     private static final String BACKGROUND_IMAGE = "start-wallpaper.png";
+    private static final String BUTTON_BG_IMAGE = "text-bg.png";
 
     private record MenuItem(String label, Runnable action) {
     }
 
+    private final ImageLoader imageLoader;
     private final BufferedImage backgroundImage;
 
     public StartScreen(ScreenManager screenManager) {
@@ -36,8 +38,8 @@ public class StartScreen extends BaseScreen {
 
     public StartScreen(ScreenManager screenManager, ImageLoader imageLoader) {
         super(screenManager, new BorderLayout());
-        ImageLoader loader = (imageLoader != null) ? imageLoader : new ImageLoader();
-        this.backgroundImage = loader.get(BACKGROUND_IMAGE).orElse(null);
+        this.imageLoader = (imageLoader != null) ? imageLoader : new ImageLoader();
+        this.backgroundImage = this.imageLoader.get(BACKGROUND_IMAGE).orElse(null);
         initUI();
     }
 
@@ -59,10 +61,13 @@ public class StartScreen extends BaseScreen {
                 new MenuItem("오디오 설정", () -> AudioSettingsDialog.show(panel)),
                 new MenuItem("종료", () -> System.exit(0)));
 
+        BufferedImage buttonBg = imageLoader.get(BUTTON_BG_IMAGE).orElse(null);
         JPanel buttonPanel = new JPanel(new GridLayout(menuItems.size(), 1, 0, 15));
         buttonPanel.setOpaque(false);
         for (MenuItem item : menuItems) {
-            buttonPanel.add(new GameButton(item.label(), item.action()));
+            GameButton btn = new GameButton(item.label(), buttonBg, true, item.action());
+            btn.setForeground(new Color(40, 35, 30));
+            buttonPanel.add(btn);
         }
 
         backgroundPanel.add(buttonPanel, gbc);

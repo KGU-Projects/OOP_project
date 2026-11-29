@@ -7,6 +7,7 @@ import game.model.Player;
 import game.model.Stage;
 import game.model.object.GameObject;
 import game.ui.Camera;
+import game.ui.ImageLoader;
 import game.ui.components.MiniMap;
 
 import javax.swing.JPanel;
@@ -34,16 +35,18 @@ final class MapCanvas extends JPanel {
 
     private static final Font HUD_FONT = new Font(Font.MONOSPACED, Font.BOLD, 13);
     private static final Font NOTICE_FONT = new Font(Font.MONOSPACED, Font.BOLD, 20);
-    private static final Font PLACEHOLDER_TAG_FONT = new Font(Font.MONOSPACED, Font.BOLD, 10);
-    private static final Color PLACEHOLDER_TAG_BG = new Color(0, 0, 0, 190);
     private static final long MAX_TERRAIN_BUFFER_PIXELS = 16_777_216L;
+
+    private static final String TERRAIN_TEXTURE = "block-terrain.png";
+    private static final String STAGE_BG_TEXTURE = "game-wallpaper.png";
 
     private final Camera camera;
     private final ObjectRendererRegistry rendererRegistry;
     private final Supplier<GameState> stateSupplier;
     private final Supplier<Optional<GameObject>> nearbySupplier;
     private final Supplier<String> statusSupplier;
-    private final BufferedImage placeholderTexture;
+    private final BufferedImage terrainTexture;
+    private final BufferedImage stageBackgroundTexture;
     private final PlayerAnimator playerAnimator;
     private final Map<Long, BufferedImage> terrainSpriteCache = new HashMap<>();
     private final Map<Long, BufferedImage> playerSpriteCache = new HashMap<>();
@@ -64,7 +67,7 @@ final class MapCanvas extends JPanel {
             Supplier<GameState> stateSupplier,
             Supplier<Optional<GameObject>> nearbySupplier,
             Supplier<String> statusSupplier) {
-        this(camera, rendererRegistry, stateSupplier, nearbySupplier, statusSupplier, null, null);
+        this(camera, rendererRegistry, stateSupplier, nearbySupplier, statusSupplier, new ImageLoader(), null);
     }
 
     MapCanvas(Camera camera,
@@ -72,23 +75,16 @@ final class MapCanvas extends JPanel {
             Supplier<GameState> stateSupplier,
             Supplier<Optional<GameObject>> nearbySupplier,
             Supplier<String> statusSupplier,
-            BufferedImage placeholderTexture) {
-        this(camera, rendererRegistry, stateSupplier, nearbySupplier, statusSupplier, placeholderTexture, null);
-    }
-
-    MapCanvas(Camera camera,
-            ObjectRendererRegistry rendererRegistry,
-            Supplier<GameState> stateSupplier,
-            Supplier<Optional<GameObject>> nearbySupplier,
-            Supplier<String> statusSupplier,
-            BufferedImage placeholderTexture,
+            ImageLoader imageLoader,
             PlayerAnimator playerAnimator) {
         this.camera = camera;
         this.rendererRegistry = rendererRegistry;
         this.stateSupplier = stateSupplier;
         this.nearbySupplier = nearbySupplier;
         this.statusSupplier = statusSupplier;
-        this.placeholderTexture = placeholderTexture;
+        ImageLoader loader = (imageLoader != null) ? imageLoader : new ImageLoader();
+        this.terrainTexture = loader.get(TERRAIN_TEXTURE).orElse(null);
+        this.stageBackgroundTexture = loader.get(STAGE_BG_TEXTURE).orElse(null);
         this.playerAnimator = playerAnimator;
 
         setFocusable(true);
@@ -122,15 +118,13 @@ final class MapCanvas extends JPanel {
         int vw = camera.getViewportPixelW();
         int vh = camera.getViewportPixelH();
 
-        if (placeholderTexture != null) {
-            BufferedImage bg = getOrBuildBackground(panelW, panelH);
-            if (bg != null) {
-                g2.drawImage(bg, 0, 0, null);
-            }
+        BufferedImage bg = getOrBuildBackground(panelW, panelH);
+        if (bg != null) {
+            g2.drawImage(bg, 0, 0, null);
         }
 
         g2.setClip(vx, vy, vw, vh);
-        drawVisibleTerrain(g2, state.getStage());
+        drawVisibleTerrain(g2, state.getStage(), bg != null);
         drawObjects(g2, state);
         drawPlayer(g2, state.getPlayer());
         g2.setClip(null);
@@ -141,7 +135,7 @@ final class MapCanvas extends JPanel {
     }
 
     private BufferedImage getOrBuildBackground(int w, int h) {
-        if (placeholderTexture == null || w <= 0 || h <= 0) {
+        if (stageBackgroundTexture == null || w <= 0 || h <= 0) {
             return null;
         }
         if (w == cachedBgW && h == cachedBgH && cachedBg != null) {
@@ -155,20 +149,20 @@ final class MapCanvas extends JPanel {
         g.setColor(Color.BLACK);
         g.fillRect(0, 0, w, h);
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-        g.drawImage(placeholderTexture, 0, 0, w, h, null);
+        g.drawImage(stageBackgroundTexture, 0, 0, w, h, null);
         g.dispose();
 
         cachedBg = bg;
         return cachedBg;
     }
 
-    private void drawVisibleTerrain(Graphics2D g2, Stage stage) {
+    private void drawVisibleTerrain(Graphics2D g2, Stage stage, boolean hasBackground) {
         int ts = camera.getTileSize();
         if (ts <= 0) {
             return;
         }
 
-        BufferedImage terrainLayer = getOrBuildTerrainLayer(stage, ts);
+        BufferedImage terrainLayer = getOrBuildTerrainLayer(stage, ts, hasBackground);
         if (terrainLayer != null) {
             int stageScreenX = camera.worldToScreenX(0);
             int stageScreenY = camera.worldToScreenY(0);
@@ -200,8 +194,8 @@ final class MapCanvas extends JPanel {
         }
     }
 
-    private BufferedImage getOrBuildTerrainLayer(Stage stage, int ts) {
-        if (stage == cachedTerrainStage && ts == cachedTerrainTileSize) {
+    private BufferedImage getOrBuildTerrainLayer(Stage stage, int ts, boolean hasBackground) {
+        if (stage == cachedTerrainStage && ts == cachedTerrainTileSize && cachedTerrainLayer != null) {
             return cachedTerrainLayer;
         }
         cachedTerrainStage = stage;
@@ -214,7 +208,6 @@ final class MapCanvas extends JPanel {
             return null;
         }
 
-        boolean hasBackground = placeholderTexture != null;
         BufferedImage layer = hasBackground ? createBitmaskImage(w, h) : createOpaqueImage(w, h);
         Graphics2D g = layer.createGraphics();
         if (hasBackground) {
@@ -292,7 +285,7 @@ final class MapCanvas extends JPanel {
     }
 
     private BufferedImage getScaledTerrainTile(int w, int h) {
-        if (placeholderTexture == null || w <= 0 || h <= 0) {
+        if (terrainTexture == null || w <= 0 || h <= 0) {
             return null;
         }
         long key = (((long) w & 0xFFFFL) << 16) | (h & 0xFFFFL);
@@ -306,7 +299,7 @@ final class MapCanvas extends JPanel {
         g.setColor(Color.BLACK);
         g.fillRect(0, 0, w, h);
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-        g.drawImage(placeholderTexture, 0, 0, w, h, null);
+        g.drawImage(terrainTexture, 0, 0, w, h, null);
         g.dispose();
 
         terrainSpriteCache.put(key, scaled);
@@ -322,7 +315,7 @@ final class MapCanvas extends JPanel {
                 : PlayerAnimator.Frame.IDLE;
         BufferedImage source = (playerAnimator != null)
                 ? playerAnimator.getTexture(frame)
-                : placeholderTexture;
+                : null;
         if (source == null) {
             return null;
         }
@@ -336,19 +329,13 @@ final class MapCanvas extends JPanel {
             return cached;
         }
 
-        BufferedImage scaled = createOpaqueImage(w, h);
+        BufferedImage scaled = createTranslucentImage(w, h);
         Graphics2D g = scaled.createGraphics();
-        g.setColor(Color.BLACK);
-        g.fillRect(0, 0, w, h);
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
         if (flipX) {
             g.drawImage(source, w, 0, -w, h, null);
         } else {
             g.drawImage(source, 0, 0, w, h, null);
-        }
-
-        if (playerAnimator != null && playerAnimator.isFallback(frame)) {
-            drawPlaceholderBadge(g, frame.placeholderTag, w, h);
         }
         g.dispose();
 
@@ -356,20 +343,14 @@ final class MapCanvas extends JPanel {
         return scaled;
     }
 
-    private static void drawPlaceholderBadge(Graphics2D g, String tag, int w, int h) {
-        g.setFont(PLACEHOLDER_TAG_FONT);
-        FontMetrics fm = g.getFontMetrics();
-        int padX = 2;
-        int badgeW = Math.min(w, fm.stringWidth(tag) + padX * 2);
-        int badgeH = fm.getHeight();
-        int x = (w - badgeW) / 2;
-        int y = Math.max(0, h - badgeH);
-
-        g.setColor(PLACEHOLDER_TAG_BG);
-        g.fillRect(x, y, badgeW, badgeH);
-        g.setColor(Color.WHITE);
-        int textX = (w - fm.stringWidth(tag)) / 2;
-        g.drawString(tag, textX, y + fm.getAscent());
+    private static BufferedImage createTranslucentImage(int w, int h) {
+        if (GraphicsEnvironment.isHeadless()) {
+            return new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        }
+        GraphicsConfiguration gc = GraphicsEnvironment.getLocalGraphicsEnvironment()
+                .getDefaultScreenDevice()
+                .getDefaultConfiguration();
+        return gc.createCompatibleImage(w, h, Transparency.TRANSLUCENT);
     }
 
     private static BufferedImage createOpaqueImage(int w, int h) {
@@ -414,7 +395,6 @@ final class MapCanvas extends JPanel {
         g2.drawString(hud, vx + 16, vy + 24);
 
         if (miniMap != null) {
-            // HUD 텍스트 박스(높이 24) 아래 왼쪽 위에 미니맵을 그린다.
             miniMap.draw(g2, state, vx + 8, vy + 8 + boxH + 6, vx, vy, vw, vh);
         }
 

@@ -4,6 +4,7 @@ import game.common.ScreenType;
 import game.model.SaveData;
 import game.service.GameService;
 import game.ui.BaseScreen;
+import game.ui.ImageLoader;
 import game.ui.ScreenManager;
 import game.ui.components.GameButton;
 import game.ui.components.SaveButton;
@@ -15,14 +16,20 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.ScrollPaneConstants;
 import javax.swing.border.EmptyBorder;
+import javax.swing.border.LineBorder;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Optional;
@@ -36,12 +43,18 @@ public class LoadScreen extends BaseScreen {
     private static final int LIST_PADDING = 16;
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
+    private static final String BUTTON_BG_IMAGE = "text-bg.png";
+    private static final Color BUTTON_TEXT_COLOR = Color.BLACK;
+
     private final GameService gameService;
+    private final ImageLoader imageLoader;
+    private final BufferedImage buttonBgTexture;
 
     private final JPanel centerWrapper;
     private final JPanel slotListPanel;
     private final JScrollPane scrollPane;
     private final JLabel statusLabel = new JLabel(" ");
+    private final GameButton backActionButton;
     private final GameButton deleteActionButton;
     private final GameButton loadActionButton;
 
@@ -51,13 +64,26 @@ public class LoadScreen extends BaseScreen {
     private ScreenType returnScreen = ScreenType.START;
 
     public LoadScreen(ScreenManager screenManager, GameService gameService) {
+        this(screenManager, gameService, new ImageLoader());
+    }
+
+    public LoadScreen(ScreenManager screenManager, GameService gameService, ImageLoader imageLoader) {
         super(screenManager, new BorderLayout(0, 25));
         this.gameService = gameService;
+        this.imageLoader = (imageLoader != null) ? imageLoader : new ImageLoader();
+        this.buttonBgTexture = this.imageLoader.get(BUTTON_BG_IMAGE).orElse(null);
         this.centerWrapper = new JPanel(new GridBagLayout());
         this.slotListPanel = new JPanel();
         this.scrollPane = new JScrollPane(slotListPanel);
-        this.deleteActionButton = new GameButton("삭제하기", this::handleDeleteSelected);
-        this.loadActionButton = new GameButton("불러오기", this::handleLoadSelected);
+
+        this.backActionButton = new GameButton("뒤로가기", buttonBgTexture, true, this::handleBack);
+        this.deleteActionButton = new GameButton("삭제하기", buttonBgTexture, true, this::handleDeleteSelected);
+        this.loadActionButton = new GameButton("불러오기", buttonBgTexture, true, this::handleLoadSelected);
+
+        this.backActionButton.setForeground(BUTTON_TEXT_COLOR);
+        this.deleteActionButton.setForeground(BUTTON_TEXT_COLOR);
+        this.loadActionButton.setForeground(BUTTON_TEXT_COLOR);
+
         initUI();
     }
 
@@ -76,6 +102,7 @@ public class LoadScreen extends BaseScreen {
         scrollPane.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED);
         scrollPane.setOpaque(false);
         scrollPane.getViewport().setOpaque(false);
+        scrollPane.setBorder(new LineBorder(Color.WHITE, 1));
         scrollPane.getVerticalScrollBar().setUnitIncrement(16);
 
         centerWrapper.setOpaque(false);
@@ -97,7 +124,7 @@ public class LoadScreen extends BaseScreen {
 
         JPanel bottomPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 15, 0));
         bottomPanel.setOpaque(false);
-        bottomPanel.add(new GameButton("뒤로가기", this::handleBack));
+        bottomPanel.add(backActionButton);
         deleteActionButton.setEnabled(false);
         bottomPanel.add(deleteActionButton);
         loadActionButton.setEnabled(false);
@@ -157,12 +184,13 @@ public class LoadScreen extends BaseScreen {
                     detail = "저장된 데이터가 없습니다";
                 }
 
-                SaveButton slotBtn = new SaveButton(
+                SaveButton slotBtn = new TexturedSaveButton(
                         slotNumber,
                         title,
                         detail,
                         LIST_WIDTH - 50,
-                        SLOT_HEIGHT);
+                        SLOT_HEIGHT,
+                        buttonBgTexture);
                 slotBtn.addActionListener(e -> selectSlot(slotNumber, hasData, slotBtn));
                 slotListPanel.add(slotBtn);
             }
@@ -195,12 +223,14 @@ public class LoadScreen extends BaseScreen {
     private void selectSlot(int slotNumber, boolean hasData, SaveButton button) {
         if (selectedButton != null) {
             selectedButton.setSelected(false);
+            selectedButton.repaint();
         }
         selectedButton = button;
         selectedSlot = slotNumber;
         selectedSlotHasData = hasData;
         if (selectedButton != null) {
             selectedButton.setSelected(true);
+            selectedButton.repaint();
         }
         boolean validSelection = selectedSlot >= 1 && selectedSlotHasData;
         deleteActionButton.setEnabled(validSelection);
@@ -252,5 +282,56 @@ public class LoadScreen extends BaseScreen {
         statusLabel.setText(" ");
         reloadSlotsFromService();
         scrollPane.getVerticalScrollBar().setValue(0);
+    }
+
+    private static final class TexturedSaveButton extends SaveButton {
+
+        private static final long serialVersionUID = 1L;
+        private final BufferedImage texture;
+
+        private TexturedSaveButton(int slotNumber, String title, String detail, int width, int height,
+                BufferedImage texture) {
+            super(slotNumber, title, detail, width, height);
+            this.texture = texture;
+            applyBlackText(this);
+            if (texture != null) {
+                setOpaque(false);
+                setContentAreaFilled(false);
+            }
+        }
+
+        private static void applyBlackText(Component comp) {
+            comp.setForeground(Color.BLACK);
+            if (comp instanceof Container container) {
+                for (Component child : container.getComponents()) {
+                    applyBlackText(child);
+                }
+            }
+        }
+
+        @Override
+        public void setSelected(boolean selected) {
+            super.setSelected(selected);
+            applyBlackText(this);
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            applyBlackText(this);
+            if (texture != null) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                g2.drawImage(texture, 0, 0, getWidth(), getHeight(), this);
+                if (isSelected()) {
+                    g2.setColor(new Color(255, 255, 255, 110));
+                    g2.fillRect(0, 0, getWidth(), getHeight());
+                } else {
+                    g2.setColor(new Color(255, 255, 255, 45));
+                    g2.fillRect(0, 0, getWidth(), getHeight());
+                }
+                g2.dispose();
+            }
+            super.paintComponent(g);
+        }
     }
 }

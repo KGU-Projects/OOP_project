@@ -1,3 +1,15 @@
 # 배경이미지|화자이미지|화자|대사
-start-wallpaper.png|portrait_kwaksupreme.png|곽 슈프림|어쩌고저쩌고??
--|portrait_protagonist.png|키보드 용사|저쩌고!!
+bg_throne_room.png|portrait_king.png|왕|큰일이군! 램값이 너무 비싸서 컴퓨터를 맞출 수가 없지 않은가!
+bg_throne_room.png|portrait_king.png|왕|여봐라! 키보드 용사를 당장 소환하도록 하라!
+bg_throne_room.png|portrait_extra.png|엑 스트라|뿌슝빠슝~
+bg_throne_room.png|portrait_protagonist.png|키보드 용사|뭐에요? 제가 또 뭐 해야 돼요?
+bg_throne_room.png|portrait_king.png|왕|미안하게도 되었네. 우리 램 재고가 없어서 그런데, 옆나라에서 조금 '빌려'오지 않겠나?
+bg_throne_room.png|portrait_protagonist.png|키보드 용사|근데 전역한지 너무 오래돼서 조작법 기억이 안 나는데.
+bg_throne_room.png|portrait_king.png|왕|그러면 간단히 설명해 주마.\n[A/D] 또는 [방향키]는 좌우 이동, [W/SPACE/위쪽 화살표]는 점프다.
+bg_throne_room.png|portrait_king.png|왕|무언가와 상호작용할 땐 [E] 키를 눌러라.\n체력이 낮으면 [H] 키로 체력 물약을 마셔 회복이다.
+bg_throne_room.png|portrait_king.png|왕|어떤 문은 잠겨 있어 열쇠가 있어야 열 수 있지. 적을 쓰러뜨리면 얻을 수 있다.
+bg_throne_room.png|portrait_protagonist.png|키보드 용사|근데 저 혹시 싸워야 돼요?
+bg_throne_room.png|portrait_king.png|왕|당연히 아니지! 그건 살인 아닌가! 그냥 적이 퀴즈를 내면 맞추기만 하면 된다네.
+bg_throne_room.png|portrait_king.png|왕|적을 논패하면 충격에 빠져 스스로 쓰러지게 될 것이야.
+bg_throne_room.png|portrait_protagonist.png|키보드 용사|근데 저 위험수당 나오나요?
+bg_throne_room.png|portrait_king.png|왕|...어서 우리 왕국의 미래를 구하러 나아가거라!

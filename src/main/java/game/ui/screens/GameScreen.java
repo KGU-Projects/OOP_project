@@ -52,12 +52,12 @@ public class GameScreen extends BaseScreen {
     private static final int STAGE_CLEAR_DELAY_MS = 1200;
     private static final int ALL_CLEAR_DELAY_MS = 5000;
     private static final int PAUSE_DRAWER_WIDTH = 340;
-    private static final String PLACEHOLDER_TEXTURE = "example-picture.png";
+    private static final String BUTTON_BG_TEXTURE = "text-bg.png";
     private static final Color BG = Color.BLACK;
     private static final Color FG = Color.WHITE;
 
     private final GameService gameService;
-    private final BufferedImage placeholderTexture;
+    private final ImageLoader imageLoader;
     private final PlayerAnimator playerAnimator;
 
     private final Camera camera;
@@ -82,18 +82,17 @@ public class GameScreen extends BaseScreen {
     public GameScreen(ScreenManager screenManager, GameService gameService, ImageLoader imageLoader) {
         super(screenManager, new BorderLayout());
         this.gameService = gameService;
-        ImageLoader loader = (imageLoader != null) ? imageLoader : new ImageLoader();
-        this.placeholderTexture = loader.get(PLACEHOLDER_TEXTURE).orElse(null);
-        this.playerAnimator = new PlayerAnimator(loader, placeholderTexture);
+        this.imageLoader = (imageLoader != null) ? imageLoader : new ImageLoader();
+        this.playerAnimator = new PlayerAnimator(this.imageLoader);
 
         this.camera = new Camera(VIEWPORT_COLS, VIEWPORT_ROWS);
         this.canvas = new MapCanvas(
                 camera,
-                ObjectRendererRegistry.createTexturedDefault(placeholderTexture),
+                ObjectRendererRegistry.createTexturedDefault(this.imageLoader),
                 this::currentState,
                 this::findNearbyInteractable,
                 this::currentStatusText,
-                placeholderTexture,
+                this.imageLoader,
                 playerAnimator);
 
         this.miniMap = new MiniMap(gameService::getAllStages);
@@ -183,7 +182,9 @@ public class GameScreen extends BaseScreen {
         PauseOverlayPanel overlay = new PauseOverlayPanel();
         overlay.setVisible(false);
 
-        TexturedPanel leftDrawer = new TexturedPanel(placeholderTexture, 175, new BorderLayout(0, 18));
+        BufferedImage buttonBg = imageLoader.get(BUTTON_BG_TEXTURE).orElse(null);
+
+        TexturedPanel leftDrawer = new TexturedPanel(buttonBg, 175, new BorderLayout(0, 18));
         leftDrawer.setPreferredSize(new Dimension(PAUSE_DRAWER_WIDTH, 0));
         leftDrawer.setBorder(new EmptyBorder(36, 28, 32, 28));
 
@@ -202,9 +203,9 @@ public class GameScreen extends BaseScreen {
 
         JPanel buttonStack = new JPanel(new GridLayout(3, 1, 0, 14));
         buttonStack.setOpaque(false);
-        buttonStack.add(createPauseButton("계속하기", () -> setPaused(false)));
-        buttonStack.add(createPauseButton("불러오기", this::openLoadFromPause));
-        buttonStack.add(createPauseButton("나가기", this::exitToTitle));
+        buttonStack.add(createPauseButton("계속하기", () -> setPaused(false), buttonBg));
+        buttonStack.add(createPauseButton("불러오기", this::openLoadFromPause, buttonBg));
+        buttonStack.add(createPauseButton("나가기", this::exitToTitle, buttonBg));
 
         buttonWrapper.add(buttonStack, BorderLayout.NORTH);
         leftDrawer.add(buttonWrapper, BorderLayout.CENTER);
@@ -218,8 +219,8 @@ public class GameScreen extends BaseScreen {
         return overlay;
     }
 
-    private GameButton createPauseButton(String label, Runnable action) {
-        TexturedPauseButton btn = new TexturedPauseButton(label, action, placeholderTexture);
+    private GameButton createPauseButton(String label, Runnable action, BufferedImage texture) {
+        TexturedPauseButton btn = new TexturedPauseButton(label, action, texture);
         btn.setPreferredSize(new Dimension(PAUSE_DRAWER_WIDTH - 56, 48));
         btn.setMaximumSize(new Dimension(Integer.MAX_VALUE, 48));
         btn.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -303,11 +304,9 @@ public class GameScreen extends BaseScreen {
     }
 
     private void advanceAfterStageClear(GameState clearedState) {
-        // 기다리는 사이에 다른 세이브를 불러왔으면 아무것도 하지 않는다
         if (currentState() != clearedState) {
             return;
         }
-        // 기다리는 사이에 타이틀 등으로 나갔으면 화면은 그대로 두고 진행 상태만 넘긴다
         boolean onGameScreen = screenManager != null && screenManager.getCurrentType() == ScreenType.GAME;
         int nextStageNo = clearedState.getStage().getNumber() + 1;
         if (gameService.hasStage(nextStageNo) && gameService.loadStage(nextStageNo)) {
@@ -316,7 +315,6 @@ public class GameScreen extends BaseScreen {
             }
             return;
         }
-        // 마지막 스테이지까지 깼다: 다음 '시작'은 새 게임
         gameService.endGame();
         if (onGameScreen) {
             screenManager.show(ScreenType.START);
@@ -361,10 +359,6 @@ public class GameScreen extends BaseScreen {
         bindPressAction(im, am, KeyEvent.VK_M, "minimap", miniMap::toggleOverview);
     }
 
-    /**
-     * 누름 동작 등록. Swing은 키를 한 컴포넌트만 등록해 두면 숨겨진 화면에도 전달하므로,
-     * 게임 화면이 보일 때만 실행한다 (퀴즈 중 E, H 등이 게임에 먹히지 않게).
-     */
     private void bindPressAction(InputMap im, ActionMap am, int keyCode, String name, Runnable action) {
         bindAction(im, am, KeyStroke.getKeyStroke(keyCode, 0, false), name, () -> {
             if (panel.isShowing()) {
@@ -454,19 +448,17 @@ public class GameScreen extends BaseScreen {
                 r.getDamageTaken(),
                 r.getBossDamage(),
                 r.isPlayerDead(),
-                r.isBossDefeated()); // 정답이어도 적 HP가 남으면 전투를 계속한다
+                r.isBossDefeated());
     }
 
     private void onQuizBattleExit(QuizBattleController.ExitReason reason) {
         switch (reason) {
             case RESTART_STAGE -> {
-                // 저장한 적 없는 새 게임은 세이브가 없으므로 현재 스테이지 처음부터
                 boolean restarted = (gameService.canRestartFromSave() && gameService.restartFromSave())
                         || gameService.restartStage();
                 screenManager.show(restarted ? ScreenType.GAME : ScreenType.START);
             }
             case STAGE_SELECT, MAIN_MENU -> {
-                // 죽은 상태로 남으면 '시작'에서 멈추므로, 현재 스테이지 처음 상태로 되돌려 두고 나간다
                 if (!gameService.restartStage()) {
                     gameService.endGame();
                 }
@@ -638,8 +630,13 @@ public class GameScreen extends BaseScreen {
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
             g2.drawImage(texture, 0, 0, getWidth(), getHeight(), this);
-            g2.setColor(hovered ? new Color(255, 255, 255, 200) : new Color(0, 0, 0, 145));
-            g2.fillRect(0, 0, getWidth(), getHeight());
+            if (hovered) {
+                g2.setColor(new Color(255, 255, 255, 110));
+                g2.fillRect(0, 0, getWidth(), getHeight());
+            } else {
+                g2.setColor(new Color(0, 0, 0, 120));
+                g2.fillRect(0, 0, getWidth(), getHeight());
+            }
 
             g2.setFont(getFont());
             g2.setColor(hovered ? BG : FG);
