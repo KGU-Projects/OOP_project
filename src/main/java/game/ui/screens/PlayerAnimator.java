@@ -7,25 +7,22 @@ import game.ui.ImageLoader;
 import java.awt.image.BufferedImage;
 import java.util.EnumMap;
 import java.util.Map;
-import java.util.Optional;
 
 /**
- * 플레이어의 대기(1), 달리기(2), 점프(1) 애니메이션 상태를 관리한다.
+ * 플레이어의 대기, 달리기, 점프 애니메이션 상태를 관리한다.
  */
 final class PlayerAnimator {
 
     enum Frame {
-        IDLE("player-idle.png", "IDLE"),
-        RUN_1("player-run-1.png", "RUN 1"),
-        RUN_2("player-run-2.png", "RUN 2"),
-        JUMP("player-jump.png", "JUMP");
+        IDLE("ms_idle.png"),
+        RUN_1("ms_walk1.png"),
+        RUN_2("ms_walk2.png"),
+        JUMP("ms_jump.png");
 
         final String fileName;
-        final String placeholderTag;
 
-        Frame(String fileName, String placeholderTag) {
+        Frame(String fileName) {
             this.fileName = fileName;
-            this.placeholderTag = placeholderTag;
         }
     }
 
@@ -34,7 +31,6 @@ final class PlayerAnimator {
     private static final int GROUND_CONFIRM_TICKS = 2;
 
     private final Map<Frame, BufferedImage> textures = new EnumMap<>(Frame.class);
-    private final Map<Frame, Boolean> fallbackFlags = new EnumMap<>(Frame.class);
 
     private GameState trackedState;
     private boolean initialized = false;
@@ -47,16 +43,16 @@ final class PlayerAnimator {
     private boolean runToggle = false;
     private Frame currentFrame = Frame.IDLE;
 
+    PlayerAnimator(ImageLoader loader) {
+        this(loader, null);
+    }
+
     PlayerAnimator(ImageLoader loader, BufferedImage fallbackTexture) {
         for (Frame frame : Frame.values()) {
-            Optional<BufferedImage> loaded = (loader != null) ? loader.get(frame.fileName) : Optional.empty();
-            if (loaded.isPresent()) {
-                textures.put(frame, loaded.get());
-                fallbackFlags.put(frame, false);
-            } else {
-                textures.put(frame, fallbackTexture);
-                fallbackFlags.put(frame, true);
-            }
+            BufferedImage loaded = (loader != null)
+                    ? loader.get(frame.fileName).orElse(fallbackTexture)
+                    : fallbackTexture;
+            textures.put(frame, loaded);
         }
     }
 
@@ -132,9 +128,5 @@ final class PlayerAnimator {
 
     BufferedImage getTexture(Frame frame) {
         return textures.get(frame);
-    }
-
-    boolean isFallback(Frame frame) {
-        return Boolean.TRUE.equals(fallbackFlags.get(frame));
     }
 }

@@ -26,9 +26,12 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
-import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.GraphicsConfiguration;
+import java.awt.GraphicsEnvironment;
+import java.awt.RenderingHints;
+import java.awt.Transparency;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
@@ -36,20 +39,24 @@ import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.util.Optional;
 
-/** 컷신 재생 화면 (순수 흑백 플레이스홀더 스타일). */
+/** 컷신 재생 화면. */
 public class CutsceneScreen extends BaseScreen {
 
     private static final int TYPE_DELAY_MS = 28;
     private static final Color BG = Color.BLACK;
     private static final Color FG = Color.WHITE;
+    private static final String PORTRAIT_PLAYER = "portrait_player.png";
+    private static final String PORTRAIT_KING = "portrait_king.png";
+    private static final String TEXT_UI_IMAGE = "text_bg.png";
 
     private final CutsceneRepository cutsceneRepository;
     private final ImageLoader imageLoader;
+    private final BufferedImage textUiTexture;
 
     private final BackdropPanel backdropPanel;
     private final PortraitPanel portraitPanel;
-    private final JPanel dialogueBox;
-    private final JLabel speakerLabel = new JLabel(" ");
+    private final TexturedDialogueBox dialogueBox;
+    private final TexturedLabel speakerLabel;
     private final JLabel progressLabel = new JLabel(" ", SwingConstants.LEFT);
     private final JLabel hintLabel = new JLabel(" ", SwingConstants.RIGHT);
     private final JTextArea dialogueArea = new JTextArea();
@@ -70,19 +77,18 @@ public class CutsceneScreen extends BaseScreen {
         super(screenManager, new BorderLayout());
         this.cutsceneRepository = cutsceneRepository;
         this.imageLoader = (imageLoader != null) ? imageLoader : new ImageLoader();
+        this.textUiTexture = this.imageLoader.get(TEXT_UI_IMAGE).orElse(null);
         this.backdropPanel = new BackdropPanel();
         this.portraitPanel = new PortraitPanel();
-        this.dialogueBox = new JPanel(new BorderLayout(20, 0));
+        this.dialogueBox = new TexturedDialogueBox(textUiTexture);
+        this.speakerLabel = new TexturedLabel(" ", textUiTexture);
         this.typeTimer = new Timer(TYPE_DELAY_MS, e -> onTypeTick());
+        this.typeTimer.setCoalesce(true);
 
         initUI();
         setupInputs();
     }
 
-    /**
-     * 컷신 ID로 컷신을 조회해 재생한다.
-     * 해당 컷신 파일이 없거나 비어 있으면 화면 전환 없이 즉시 onComplete를 실행한다.
-     */
     public void play(String cutsceneId, Runnable onComplete) {
         Optional<Cutscene> found = (cutsceneRepository != null)
                 ? cutsceneRepository.findById(cutsceneId)
@@ -96,7 +102,6 @@ public class CutsceneScreen extends BaseScreen {
         play(found.get(), onComplete);
     }
 
-    /** 컷신 객체를 직접 받아 CUTSCENE 화면으로 전환하고 재생을 시작한다. */
     public void play(Cutscene cutscene, Runnable onComplete) {
         if (cutscene == null || cutscene.size() == 0) {
             if (onComplete != null) {
@@ -117,10 +122,9 @@ public class CutsceneScreen extends BaseScreen {
         backdropPanel.setLayout(new BorderLayout());
         backdropPanel.setBorder(new EmptyBorder(24, 36, 28, 36));
 
-        // 상단 우측 건너뛰기 버튼
         JPanel topBar = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
         topBar.setOpaque(false);
-        GameButton skipButton = new GameButton("SKIP [ESC]", this::finish);
+        GameButton skipButton = new GameButton("SKIP [ESC]", textUiTexture, true, this::finish);
         skipButton.setPreferredSize(new Dimension(150, 40));
         skipButton.setFont(new Font(Font.MONOSPACED, Font.BOLD, 14));
         skipButton.setBackground(BG);
@@ -129,7 +133,6 @@ public class CutsceneScreen extends BaseScreen {
         topBar.add(skipButton);
         backdropPanel.add(topBar, BorderLayout.NORTH);
 
-        // 하단 대화창 영역
         JPanel bottomWrapper = new JPanel(new BorderLayout(0, 6));
         bottomWrapper.setOpaque(false);
 
@@ -137,27 +140,21 @@ public class CutsceneScreen extends BaseScreen {
         speakerRow.setOpaque(false);
         speakerLabel.setFont(new Font(Font.MONOSPACED, Font.BOLD, 17));
         speakerLabel.setForeground(FG);
-        speakerLabel.setOpaque(true);
-        speakerLabel.setBackground(BG);
         speakerLabel.setBorder(BorderFactory.createCompoundBorder(
                 new LineBorder(FG, 2),
                 new EmptyBorder(6, 16, 6, 16)));
         speakerRow.add(speakerLabel);
         bottomWrapper.add(speakerRow, BorderLayout.NORTH);
 
-        dialogueBox.setOpaque(true);
-        dialogueBox.setBackground(BG);
         dialogueBox.setPreferredSize(new Dimension(0, 200));
         dialogueBox.setBorder(BorderFactory.createCompoundBorder(
                 new LineBorder(FG, 2),
                 new EmptyBorder(16, 20, 14, 24)));
 
-        // 좌측 화자 초상화 플레이스홀더 프레임
         portraitPanel.setPreferredSize(new Dimension(164, 164));
         portraitPanel.setVisible(false);
         dialogueBox.add(portraitPanel, BorderLayout.WEST);
 
-        // 우측 대사 + 하단 안내 문구
         JPanel textContent = new JPanel(new BorderLayout(0, 10));
         textContent.setOpaque(false);
 
@@ -211,20 +208,33 @@ public class CutsceneScreen extends BaseScreen {
         });
     }
 
+    private BufferedImage resolvePortrait(CutsceneFrame frame) {
+        if (frame.hasSpeakerImage()) {
+            return imageLoader.get(frame.speakerImage()).orElse(null);
+        }
+        if (frame.hasSpeaker()) {
+            String speaker = frame.speaker().trim();
+            if ("플레이어".equals(speaker) || "PLAYER".equalsIgnoreCase(speaker)) {
+                return imageLoader.get(PORTRAIT_PLAYER).orElse(null);
+            }
+            if ("왕".equals(speaker) || "KING".equalsIgnoreCase(speaker)) {
+                return imageLoader.get(PORTRAIT_KING).orElse(null);
+            }
+        }
+        return null;
+    }
+
     private void showFrame(int index) {
         CutsceneFrame frame = currentCutscene.getFrames().get(index);
 
         BufferedImage bg = frame.hasBackgroundImage()
                 ? imageLoader.get(frame.backgroundImage()).orElse(null)
                 : null;
-        backdropPanel.setContent(bg, frame.backgroundImage());
+        backdropPanel.setContent(bg);
 
-        BufferedImage portrait = frame.hasSpeakerImage()
-                ? imageLoader.get(frame.speakerImage()).orElse(null)
-                : null;
-        boolean showPortraitBox = frame.hasSpeakerImage() || frame.hasSpeaker();
-        portraitPanel.setContent(portrait, frame.hasSpeakerImage() ? frame.speakerImage() : frame.speaker());
-        portraitPanel.setVisible(showPortraitBox);
+        BufferedImage portrait = resolvePortrait(frame);
+        portraitPanel.setContent(portrait);
+        portraitPanel.setVisible(portrait != null);
 
         if (frame.hasSpeaker()) {
             speakerLabel.setText(frame.speaker());
@@ -298,67 +308,77 @@ public class CutsceneScreen extends BaseScreen {
         typeTimer.stop();
     }
 
-    /** 배경 이미지가 없으면 순수 흑백 와이어프레임 플레이스홀더를 그린다. */
+    private static BufferedImage buildTintedScaledTexture(BufferedImage src, int w, int h, int overlayAlpha) {
+        if (src == null || w <= 0 || h <= 0) {
+            return null;
+        }
+        BufferedImage scaled;
+        if (GraphicsEnvironment.isHeadless()) {
+            scaled = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        } else {
+            GraphicsConfiguration gc = GraphicsEnvironment.getLocalGraphicsEnvironment()
+                    .getDefaultScreenDevice()
+                    .getDefaultConfiguration();
+            scaled = gc.createCompatibleImage(w, h, Transparency.OPAQUE);
+        }
+        Graphics2D g2 = scaled.createGraphics();
+        g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        g2.drawImage(src, 0, 0, w, h, null);
+        if (overlayAlpha > 0) {
+            g2.setColor(new Color(0, 0, 0, overlayAlpha));
+            g2.fillRect(0, 0, w, h);
+        }
+        g2.dispose();
+        return scaled;
+    }
+
     private static final class BackdropPanel extends JPanel {
 
         private static final long serialVersionUID = 1L;
         private BufferedImage image;
-        private String label;
+        private BufferedImage scaledCache;
+        private int cachedW = -1;
+        private int cachedH = -1;
 
         private BackdropPanel() {
             setOpaque(true);
             setBackground(BG);
         }
 
-        private void setContent(BufferedImage image, String label) {
-            this.image = image;
-            this.label = label;
+        private void setContent(BufferedImage image) {
+            if (this.image != image) {
+                this.image = image;
+                this.scaledCache = null;
+                this.cachedW = -1;
+                this.cachedH = -1;
+            }
         }
 
         @Override
         protected void paintComponent(Graphics g) {
             super.paintComponent(g);
-            Graphics2D g2 = (Graphics2D) g.create();
             int w = getWidth();
             int h = getHeight();
-
             if (image != null) {
-                g2.drawImage(image, 0, 0, w, h, this);
-            } else {
-                // 흑백 와이어프레임 배경 플레이스홀더
-                g2.setColor(BG);
-                g2.fillRect(0, 0, w, h);
-
-                g2.setColor(FG);
-                int pad = 16;
-                g2.drawRect(pad, pad, w - pad * 2 - 1, h - pad * 2 - 1);
-
-                String tag = (label != null && !label.isBlank())
-                        ? "[BG: " + label + "]"
-                        : "[CUTSCENE]";
-                g2.setFont(new Font(Font.MONOSPACED, Font.BOLD, 16));
-                FontMetrics fm = g2.getFontMetrics();
-                int boxW = fm.stringWidth(tag) + 24;
-                int boxH = 34;
-                int bx = (w - boxW) / 2;
-                int by = (h - 220) / 2 - boxH / 2;
-
-                g2.setColor(BG);
-                g2.fillRect(bx, by, boxW, boxH);
-                g2.setColor(FG);
-                g2.drawRect(bx, by, boxW, boxH);
-                g2.drawString(tag, bx + 12, by + 22);
+                if (scaledCache == null || cachedW != w || cachedH != h) {
+                    scaledCache = buildTintedScaledTexture(image, w, h, 0);
+                    cachedW = w;
+                    cachedH = h;
+                }
+                if (scaledCache != null) {
+                    g.drawImage(scaledCache, 0, 0, null);
+                    return;
+                }
             }
-            g2.dispose();
+            g.setColor(BG);
+            g.fillRect(0, 0, w, h);
         }
     }
 
-    /** 화자 초상화 이미지가 없으면 흑백 실루엣 플레이스홀더를 그린다. */
     private static final class PortraitPanel extends JPanel {
 
         private static final long serialVersionUID = 1L;
         private BufferedImage image;
-        private String label;
 
         private PortraitPanel() {
             setOpaque(true);
@@ -366,42 +386,93 @@ public class CutsceneScreen extends BaseScreen {
             setBorder(new LineBorder(FG, 2));
         }
 
-        private void setContent(BufferedImage image, String label) {
+        private void setContent(BufferedImage image) {
             this.image = image;
-            this.label = label;
         }
 
         @Override
         protected void paintComponent(Graphics g) {
             super.paintComponent(g);
+            if (image == null) {
+                return;
+            }
             Graphics2D g2 = (Graphics2D) g.create();
             int w = getWidth();
             int h = getHeight();
-
-            if (image != null) {
-                int pad = 6;
-                int availW = Math.max(1, w - pad * 2);
-                int availH = Math.max(1, h - pad * 2);
-                double scale = Math.min((double) availW / image.getWidth(), (double) availH / image.getHeight());
-                int drawW = (int) Math.round(image.getWidth() * scale);
-                int drawH = (int) Math.round(image.getHeight() * scale);
-                g2.drawImage(image, (w - drawW) / 2, (h - drawH) / 2, drawW, drawH, this);
-            } else {
-                // 순수 흑백 초상화 실루엣 플레이스홀더
-                g2.setColor(FG);
-                int headSize = 42;
-                g2.drawOval((w - headSize) / 2, 24, headSize, headSize);
-                g2.drawRect((w - 76) / 2, 74, 76, 48);
-
-                String tag = (label != null && !label.isBlank()) ? label : "PORTRAIT";
-                g2.setFont(new Font(Font.MONOSPACED, Font.BOLD, 11));
-                FontMetrics fm = g2.getFontMetrics();
-                if (fm.stringWidth(tag) > w - 12) {
-                    tag = "PORTRAIT";
-                }
-                g2.drawString(tag, (w - fm.stringWidth(tag)) / 2, h - 14);
-            }
+            int pad = 6;
+            int availW = Math.max(1, w - pad * 2);
+            int availH = Math.max(1, h - pad * 2);
+            double scale = Math.min((double) availW / image.getWidth(), (double) availH / image.getHeight());
+            int drawW = (int) Math.round(image.getWidth() * scale);
+            int drawH = (int) Math.round(image.getHeight() * scale);
+            g2.drawImage(image, (w - drawW) / 2, (h - drawH) / 2, drawW, drawH, this);
             g2.dispose();
+        }
+    }
+
+    private static final class TexturedDialogueBox extends JPanel {
+
+        private static final long serialVersionUID = 1L;
+        private final BufferedImage texture;
+        private BufferedImage scaledCache;
+        private int cachedW = -1;
+        private int cachedH = -1;
+
+        private TexturedDialogueBox(BufferedImage texture) {
+            super(new BorderLayout(20, 0));
+            this.texture = texture;
+            setOpaque(true);
+            setBackground(BG);
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            if (texture != null) {
+                int w = getWidth();
+                int h = getHeight();
+                if (scaledCache == null || cachedW != w || cachedH != h) {
+                    scaledCache = buildTintedScaledTexture(texture, w, h, 140);
+                    cachedW = w;
+                    cachedH = h;
+                }
+                if (scaledCache != null) {
+                    g.drawImage(scaledCache, 0, 0, null);
+                }
+            }
+        }
+    }
+
+    private static final class TexturedLabel extends JLabel {
+
+        private static final long serialVersionUID = 1L;
+        private final BufferedImage texture;
+        private BufferedImage scaledCache;
+        private int cachedW = -1;
+        private int cachedH = -1;
+
+        private TexturedLabel(String text, BufferedImage texture) {
+            super(text);
+            this.texture = texture;
+            setOpaque(texture == null);
+            setBackground(BG);
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            if (texture != null) {
+                int w = getWidth();
+                int h = getHeight();
+                if (scaledCache == null || cachedW != w || cachedH != h) {
+                    scaledCache = buildTintedScaledTexture(texture, w, h, 140);
+                    cachedW = w;
+                    cachedH = h;
+                }
+                if (scaledCache != null) {
+                    g.drawImage(scaledCache, 0, 0, null);
+                }
+            }
+            super.paintComponent(g);
         }
     }
 }
