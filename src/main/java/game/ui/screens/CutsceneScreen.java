@@ -14,7 +14,6 @@ import javax.swing.BorderFactory;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JTextArea;
 import javax.swing.KeyStroke;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
@@ -26,6 +25,7 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GraphicsConfiguration;
@@ -33,10 +33,14 @@ import java.awt.GraphicsEnvironment;
 import java.awt.RenderingHints;
 import java.awt.Transparency;
 import java.awt.event.ActionEvent;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 /** 컷신 재생 화면. */
@@ -47,7 +51,7 @@ public class CutsceneScreen extends BaseScreen {
     private static final Color FG = Color.WHITE;
     private static final String PORTRAIT_PLAYER = "portrait_player.png";
     private static final String PORTRAIT_KING = "portrait_king.png";
-    private static final String TEXT_UI_IMAGE = "text_bg.png";
+    private static final String TEXT_UI_IMAGE = "text-bg.png";
 
     private final CutsceneRepository cutsceneRepository;
     private final ImageLoader imageLoader;
@@ -58,8 +62,7 @@ public class CutsceneScreen extends BaseScreen {
     private final TexturedDialogueBox dialogueBox;
     private final TexturedLabel speakerLabel;
     private final JLabel progressLabel = new JLabel(" ", SwingConstants.LEFT);
-    private final JLabel hintLabel = new JLabel(" ", SwingConstants.RIGHT);
-    private final JTextArea dialogueArea = new JTextArea();
+    private final DialogueTextCanvas dialogueCanvas = new DialogueTextCanvas();
     private final Timer typeTimer;
 
     private Cutscene currentCutscene;
@@ -158,23 +161,15 @@ public class CutsceneScreen extends BaseScreen {
         JPanel textContent = new JPanel(new BorderLayout(0, 10));
         textContent.setOpaque(false);
 
-        dialogueArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 19));
-        dialogueArea.setForeground(FG);
-        dialogueArea.setOpaque(false);
-        dialogueArea.setEditable(false);
-        dialogueArea.setFocusable(false);
-        dialogueArea.setLineWrap(true);
-        dialogueArea.setWrapStyleWord(false);
-        textContent.add(dialogueArea, BorderLayout.CENTER);
+        dialogueCanvas.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 19));
+        dialogueCanvas.setForeground(FG);
+        textContent.add(dialogueCanvas, BorderLayout.CENTER);
 
         JPanel footer = new JPanel(new BorderLayout());
         footer.setOpaque(false);
         progressLabel.setFont(new Font(Font.MONOSPACED, Font.BOLD, 14));
         progressLabel.setForeground(FG);
-        hintLabel.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
-        hintLabel.setForeground(FG);
         footer.add(progressLabel, BorderLayout.WEST);
-        footer.add(hintLabel, BorderLayout.EAST);
         textContent.add(footer, BorderLayout.SOUTH);
 
         dialogueBox.add(textContent, BorderLayout.CENTER);
@@ -244,10 +239,10 @@ public class CutsceneScreen extends BaseScreen {
         }
 
         progressLabel.setText("[" + (index + 1) + "/" + currentCutscene.size() + "]");
-        fullDialogue = frame.dialogue();
+        fullDialogue = frame.dialogue() != null ? frame.dialogue() : "";
         charIndex = 0;
-        dialogueArea.setText("");
-        hintLabel.setText("[CLICK / SPACE / ENTER]");
+        dialogueCanvas.setDialogue(fullDialogue);
+        dialogueCanvas.setVisibleChars(0);
 
         dialogueBox.revalidate();
         dialogueBox.repaint();
@@ -258,10 +253,10 @@ public class CutsceneScreen extends BaseScreen {
     private void onTypeTick() {
         if (charIndex < fullDialogue.length()) {
             charIndex++;
-            dialogueArea.setText(fullDialogue.substring(0, charIndex));
+            dialogueCanvas.setVisibleChars(charIndex);
+            dialogueBox.repaint();
         } else {
             typeTimer.stop();
-            hintLabel.setText(frameIndex + 1 < currentCutscene.size() ? "NEXT >>" : "START >>");
         }
     }
 
@@ -272,8 +267,8 @@ public class CutsceneScreen extends BaseScreen {
         if (charIndex < fullDialogue.length()) {
             typeTimer.stop();
             charIndex = fullDialogue.length();
-            dialogueArea.setText(fullDialogue);
-            hintLabel.setText(frameIndex + 1 < currentCutscene.size() ? "NEXT >>" : "START >>");
+            dialogueCanvas.setVisibleChars(charIndex);
+            dialogueBox.repaint();
             return;
         }
 
@@ -332,6 +327,110 @@ public class CutsceneScreen extends BaseScreen {
         return scaled;
     }
 
+    private record WrappedLine(String text, int rawAdvance) {
+    }
+
+    private static final class DialogueTextCanvas extends JComponent {
+
+        private static final long serialVersionUID = 1L;
+        private String fullText = "";
+        private int visibleChars = 0;
+        private List<WrappedLine> wrappedLines = List.of();
+        private int lastWrapWidth = -1;
+
+        private DialogueTextCanvas() {
+            setOpaque(false);
+            addComponentListener(new ComponentAdapter() {
+                @Override
+                public void componentResized(ComponentEvent e) {
+                    lastWrapWidth = -1;
+                }
+            });
+        }
+
+        private void setDialogue(String text) {
+            this.fullText = (text != null) ? text : "";
+            this.lastWrapWidth = -1;
+        }
+
+        private void setVisibleChars(int count) {
+            this.visibleChars = Math.max(0, Math.min(count, fullText.length()));
+        }
+
+        private void ensureWrapped(FontMetrics fm, int maxWidth) {
+            if (maxWidth <= 0) {
+                wrappedLines = List.of();
+                return;
+            }
+            if (lastWrapWidth == maxWidth) {
+                return;
+            }
+            lastWrapWidth = maxWidth;
+            List<WrappedLine> lines = new ArrayList<>();
+            String[] paragraphs = fullText.split("\n", -1);
+            for (int p = 0; p < paragraphs.length; p++) {
+                String para = paragraphs[p];
+                boolean hasTrailingNewline = p < paragraphs.length - 1;
+                if (para.isEmpty()) {
+                    lines.add(new WrappedLine("", hasTrailingNewline ? 1 : 0));
+                    continue;
+                }
+                int start = 0;
+                int lineWidth = 0;
+                for (int i = 0; i < para.length(); i++) {
+                    char c = para.charAt(i);
+                    int cw = fm.charWidth(c);
+                    if (lineWidth + cw > maxWidth && i > start) {
+                        String segment = para.substring(start, i);
+                        lines.add(new WrappedLine(segment, segment.length()));
+                        start = i;
+                        lineWidth = cw;
+                    } else {
+                        lineWidth += cw;
+                    }
+                }
+                if (start < para.length()) {
+                    String segment = para.substring(start);
+                    lines.add(new WrappedLine(segment, segment.length() + (hasTrailingNewline ? 1 : 0)));
+                }
+            }
+            wrappedLines = lines;
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            if (visibleChars <= 0 || fullText.isEmpty()) {
+                return;
+            }
+            Graphics2D g2 = (Graphics2D) g;
+            g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            g2.setFont(getFont());
+            g2.setColor(getForeground());
+
+            FontMetrics fm = g2.getFontMetrics();
+            ensureWrapped(fm, getWidth());
+
+            int lineHeight = fm.getHeight();
+            int y = fm.getAscent();
+            int remaining = visibleChars;
+
+            for (WrappedLine line : wrappedLines) {
+                if (remaining <= 0) {
+                    break;
+                }
+                String text = line.text();
+                if (text.length() <= remaining) {
+                    g2.drawString(text, 0, y);
+                    remaining -= line.rawAdvance();
+                } else {
+                    g2.drawString(text.substring(0, remaining), 0, y);
+                    remaining = 0;
+                }
+                y += lineHeight;
+            }
+        }
+    }
+
     private static final class BackdropPanel extends JPanel {
 
         private static final long serialVersionUID = 1L;
@@ -381,9 +480,8 @@ public class CutsceneScreen extends BaseScreen {
         private BufferedImage image;
 
         private PortraitPanel() {
-            setOpaque(true);
-            setBackground(BG);
-            setBorder(new LineBorder(FG, 2));
+            setOpaque(false);
+            setBorder(null);
         }
 
         private void setContent(BufferedImage image) {

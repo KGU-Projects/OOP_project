@@ -26,6 +26,7 @@ import java.util.Map;
 final class ObjectRendererRegistry {
 
     private static final Font TAG_FONT = new Font(Font.MONOSPACED, Font.BOLD, 12);
+    private static final String MONSTER_TEXTURE = "monster.png";
     private static final String BOX_TEXTURE = "block-box.png";
     private static final String TERRAIN_TEXTURE = "block-terrain.png";
     private static final String BUTTON_TEXTURE = "text-bg.png";
@@ -44,6 +45,7 @@ final class ObjectRendererRegistry {
 
     static ObjectRendererRegistry createTexturedDefault(ImageLoader loader) {
         ImageLoader imgLoader = (loader != null) ? loader : new ImageLoader();
+        BufferedImage monsterTexture = imgLoader.get(MONSTER_TEXTURE).orElse(null);
         BufferedImage boxTexture = imgLoader.get(BOX_TEXTURE).orElse(null);
         BufferedImage platformTexture = imgLoader.get(TERRAIN_TEXTURE).orElse(null);
         BufferedImage buttonTexture = imgLoader.get(BUTTON_TEXTURE).orElse(null);
@@ -56,7 +58,8 @@ final class ObjectRendererRegistry {
         }
 
         registry.register(ObjectType.MONSTER,
-                (g2, obj, state, camera, nearby) -> renderMonster(g2, obj, state, camera));
+                (g2, obj, state, camera, nearby) -> renderMonster(g2, obj, state, camera, nearby, monsterTexture,
+                        caches.get(ObjectType.MONSTER)));
         registry.register(ObjectType.CHEST,
                 (g2, obj, state, camera, nearby) -> renderBox(g2, obj, state, camera, nearby, boxTexture,
                         caches.get(ObjectType.CHEST)));
@@ -135,6 +138,36 @@ final class ObjectRendererRegistry {
         return scaled;
     }
 
+    private static BufferedImage getScaledTranslucent(BufferedImage src, Map<Long, BufferedImage> cache,
+            int w, int h) {
+        if (src == null || w <= 0 || h <= 0) {
+            return null;
+        }
+        long key = (1L << 48) | (((long) w & 0xFFFFL) << 32) | (((long) h & 0xFFFFL) << 16);
+        BufferedImage cached = cache.get(key);
+        if (cached != null) {
+            return cached;
+        }
+
+        BufferedImage scaled;
+        if (GraphicsEnvironment.isHeadless()) {
+            scaled = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        } else {
+            GraphicsConfiguration gc = GraphicsEnvironment.getLocalGraphicsEnvironment()
+                    .getDefaultScreenDevice()
+                    .getDefaultConfiguration();
+            scaled = gc.createCompatibleImage(w, h, Transparency.TRANSLUCENT);
+        }
+
+        Graphics2D g = scaled.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        g.drawImage(src, 0, 0, w, h, null);
+        g.dispose();
+
+        cache.put(key, scaled);
+        return scaled;
+    }
+
     private static void drawTexture(Graphics2D g2, BufferedImage src, Map<Long, BufferedImage> cache,
             int x, int y, int w, int h, int alphaPercent) {
         BufferedImage scaled = getScaledOpaque(src, cache, w, h, alphaPercent);
@@ -143,16 +176,32 @@ final class ObjectRendererRegistry {
         }
     }
 
-    private static void renderMonster(Graphics2D g2, GameObject obj, GameState state, Camera camera) {
+    private static void drawTranslucentSprite(Graphics2D g2, BufferedImage src, Map<Long, BufferedImage> cache,
+            int x, int y, int w, int h) {
+        BufferedImage scaled = getScaledTranslucent(src, cache, w, h);
+        if (scaled != null) {
+            g2.drawImage(scaled, x, y, null);
+        }
+    }
+
+    private static void renderMonster(Graphics2D g2, GameObject obj, GameState state, Camera camera, boolean nearby,
+            BufferedImage texture, Map<Long, BufferedImage> cache) {
         int px = camera.worldToScreenX(obj.getEffectiveX(state));
         int py = camera.worldToScreenY(obj.getEffectiveY(state));
         int pw = camera.toPixels(obj.getWidth());
         int ph = camera.toPixels(obj.getHeight());
 
-        g2.setColor(new Color(220, 70, 70));
-        g2.fillRect(px + 2, py + 2, pw - 4, ph - 4);
-        g2.setColor(Color.WHITE);
-        g2.drawRect(px + 2, py + 2, pw - 5, ph - 5);
+        if (texture != null) {
+            drawTranslucentSprite(g2, texture, cache, px, py, pw, ph);
+        } else {
+            g2.setColor(new Color(220, 70, 70));
+            g2.fillRect(px + 2, py + 2, pw - 4, ph - 4);
+            g2.setColor(Color.WHITE);
+            g2.drawRect(px + 2, py + 2, pw - 5, ph - 5);
+        }
+        if (nearby) {
+            drawPrompt(g2, obj.getInteractPrompt(), px + pw / 2, py - 6);
+        }
     }
 
     private static void renderBox(Graphics2D g2, GameObject obj, GameState state, Camera camera, boolean nearby,
@@ -285,7 +334,7 @@ final class ObjectRendererRegistry {
         int ph = camera.toPixels(obj.getHeight());
 
         if (texture != null) {
-            drawTexture(g2, texture, cache, px + 2, py + 2, pw - 4, ph - 4, 100);
+            drawTranslucentSprite(g2, texture, cache, px, py, pw, ph);
         } else {
             g2.setColor(Color.WHITE);
             g2.fillRect(px + 2, py + 2, pw - 4, ph - 4);
