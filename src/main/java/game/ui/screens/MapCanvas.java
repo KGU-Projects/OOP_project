@@ -49,6 +49,7 @@ final class MapCanvas extends JPanel {
     private final Map<Long, BufferedImage> playerSpriteCache = new HashMap<>();
 
     private MiniMap miniMap;
+    private String clearNotice;
 
     private Stage cachedTerrainStage;
     private int cachedTerrainTileSize = -1;
@@ -96,6 +97,11 @@ final class MapCanvas extends JPanel {
 
     void setMiniMap(MiniMap miniMap) {
         this.miniMap = miniMap;
+    }
+
+    /** 클리어 때 가운데에 띄울 문구. null이면 기본 문구 */
+    void setClearNotice(String clearNotice) {
+        this.clearNotice = clearNotice;
     }
 
     @Override
@@ -388,7 +394,7 @@ final class MapCanvas extends JPanel {
 
     private void drawHud(Graphics2D g2, GameState state, int vx, int vy, int vw, int vh) {
         Stage stage = state.getStage();
-        String hud = String.format("STAGE %d (%s)  |  HP %d/%d  |  SCORE %d  |  POTION %d",
+        String hud = String.format("STAGE %d (%s)  |  HP %d/%d  |  SCORE %d  |  POTION %d [H]",
                 stage.getNumber(),
                 stage.getTitle(),
                 state.getHp(),
@@ -418,7 +424,7 @@ final class MapCanvas extends JPanel {
         }
 
         if (state.isStageCleared()) {
-            drawCenterNotice(g2, vx, vy, vw, vh, "STAGE CLEAR [ESC]");
+            drawCenterNotice(g2, vx, vy, vw, vh, clearNotice != null ? clearNotice : "STAGE CLEAR [ESC]");
         } else if (state.isDead()) {
             drawCenterNotice(g2, vx, vy, vw, vh, "GAME OVER [ESC]");
         }
