@@ -10,6 +10,7 @@ import game.repository.file.FileSaveRepository;
 import game.repository.file.FileStageRepository;
 import game.repository.file.FileUserRepository;
 import game.service.GameService;
+import game.service.SaveService;
 import game.service.UserService;
 import game.ui.ImageLoader;
 import game.ui.ScreenManager;
@@ -148,7 +149,7 @@ public class QuizBattleWiringCheck {
             sm = new ScreenManager(c, cl);
             UserService users = new UserService(new FileUserRepository(tmp.resolve("users.txt")));
             gs = new GameService(new FileQuizRepository(Path.of("data/quiz.txt")), new FileStageRepository(Path.of("data/stages")),
-                    new FileSaveRepository(tmp.resolve("saves")), users);
+                    new SaveService(new FileSaveRepository(tmp.resolve("saves"))), users);
             ImageLoader loader = new ImageLoader();
             sm.register(ScreenType.START, new StartScreen(sm));
             sm.register(ScreenType.GAME, new GameScreen(sm, gs, loader));
