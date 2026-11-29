@@ -35,4 +35,4 @@ data/users.txt
 data/saves/
 
 .vscode/
-.target/
+target/

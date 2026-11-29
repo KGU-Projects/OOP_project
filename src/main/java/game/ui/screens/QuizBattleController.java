@@ -172,6 +172,8 @@ public final class QuizBattleController implements QuizScreen.QuizListener {
         }
     }
 
+    private static final String DEFEAT_MESSAGE = "체력이 모두 소진되었습니다.";
+
     private final QuizScreen screen;
     private final BattleRules rules;
     private final int timeLimitSeconds;
@@ -275,6 +277,7 @@ public final class QuizBattleController implements QuizScreen.QuizListener {
         screen.setQuizListener(this);
         finishReported = false;
         lastExit = null;
+        screen.showGameOver(DEFEAT_MESSAGE); // 미니게임으로 갈 때 닫힌 팝업을 다시 띄운다
         return true;
     }
 
@@ -435,7 +438,7 @@ public final class QuizBattleController implements QuizScreen.QuizListener {
 
         if (outcome == Outcome.DEFEAT) {
             // 사망: 정답·해설을 알려 주는 결과 화면 없이 GAME OVER로 간다 (미니게임 성공 뒤 같은 문제로 돌아오므로 답을 숨긴다)
-            screen.showDefeat(type, "체력이 모두 소진되었습니다.");
+            screen.showDefeat(type, DEFEAT_MESSAGE);
             return;
         }
         screen.showResult(type, describe(type), outcome == null);

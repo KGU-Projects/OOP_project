@@ -160,6 +160,13 @@ public class GameService {
         return true;
     }
 
+    /** 진행 중인 게임을 버린다(전체 클리어, 게임 오버 후 메인 화면). 다음에 게임 화면에 들어가면 새 게임 */
+    public void endGame() {
+        cancelQuiz();
+        state = null;
+        saveService.resetCurrentSlot();
+    }
+
     /** 현재 스테이지 처음부터 다시(체력 3, 점수와 아이템은 들어왔을 때로) */
     public boolean restartStage() {
         if (state == null) {

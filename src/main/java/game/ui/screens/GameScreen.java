@@ -49,6 +49,8 @@ public class GameScreen extends BaseScreen {
     private static final int FRAME_DELAY_MS = 16;
     private static final double FIXED_DT = 0.016;
     private static final int QUIZ_TIME_LIMIT_SECONDS = 20;
+    private static final int STAGE_CLEAR_DELAY_MS = 1200;
+    private static final int ALL_CLEAR_DELAY_MS = 5000;
     private static final int PAUSE_DRAWER_WIDTH = 340;
     private static final String PLACEHOLDER_TEXTURE = "example-picture.png";
     private static final Color BG = Color.BLACK;
@@ -115,6 +117,8 @@ public class GameScreen extends BaseScreen {
             if (state != lastObservedState) {
                 lastObservedState = state;
                 stageClearTransitionScheduled = false;
+                statusTimer = 0.0;
+                canvas.setClearNotice(null);
                 setPaused(false);
                 playerAnimator.reset();
                 camera.snapTo(state.getPlayer(), state.getStage());
@@ -280,11 +284,16 @@ public class GameScreen extends BaseScreen {
 
         if (state.isStageCleared() && !stageClearTransitionScheduled) {
             stageClearTransitionScheduled = true;
-            int clearedStageNo = state.getStage().getNumber();
             int savedSlot = gameService.autoSaveOnStageClear();
-            showStatus("STAGE CLEAR - 자동 저장 완료 (슬롯 " + savedSlot + ")", 1.5);
+            boolean lastStage = !gameService.hasStage(state.getStage().getNumber() + 1);
+            int delayMs = lastStage ? ALL_CLEAR_DELAY_MS : STAGE_CLEAR_DELAY_MS;
+            if (lastStage) {
+                canvas.setClearNotice("ALL CLEAR!  최종 점수 " + state.getScore());
+            }
+            showStatus((lastStage ? "모든 스테이지 클리어" : "STAGE CLEAR") + " - 자동 저장 완료 (슬롯 " + savedSlot + ")",
+                    delayMs / 1000.0);
 
-            Timer clearDelay = new Timer(1200, e -> advanceAfterStageClear(clearedStageNo));
+            Timer clearDelay = new Timer(delayMs, e -> advanceAfterStageClear(state));
             clearDelay.setRepeats(false);
             clearDelay.start();
         }
@@ -293,14 +302,23 @@ public class GameScreen extends BaseScreen {
         canvas.repaint();
     }
 
-    private void advanceAfterStageClear(int clearedStageNo) {
-        int nextStageNo = clearedStageNo + 1;
-        if (gameService != null && gameService.hasStage(nextStageNo) && gameService.loadStage(nextStageNo)) {
-            lastObservedState = null;
-            screenManager.show(ScreenType.GAME);
+    private void advanceAfterStageClear(GameState clearedState) {
+        // 기다리는 사이에 다른 세이브를 불러왔으면 아무것도 하지 않는다
+        if (currentState() != clearedState) {
             return;
         }
-        if (screenManager != null) {
+        // 기다리는 사이에 타이틀 등으로 나갔으면 화면은 그대로 두고 진행 상태만 넘긴다
+        boolean onGameScreen = screenManager != null && screenManager.getCurrentType() == ScreenType.GAME;
+        int nextStageNo = clearedState.getStage().getNumber() + 1;
+        if (gameService.hasStage(nextStageNo) && gameService.loadStage(nextStageNo)) {
+            if (onGameScreen) {
+                screenManager.show(ScreenType.GAME);
+            }
+            return;
+        }
+        // 마지막 스테이지까지 깼다: 다음 '시작'은 새 게임
+        gameService.endGame();
+        if (onGameScreen) {
             screenManager.show(ScreenType.START);
         }
     }
@@ -327,18 +345,32 @@ public class GameScreen extends BaseScreen {
         bindMoveKey(im, am, KeyEvent.VK_W, "w", (p, down) -> p.setJumpPressed(down));
         bindMoveKey(im, am, KeyEvent.VK_UP, "up", (p, down) -> p.setJumpPressed(down));
 
-        bindAction(im, am, KeyStroke.getKeyStroke(KeyEvent.VK_E, 0, false), "interact", () -> {
+        bindPressAction(im, am, KeyEvent.VK_E, "interact", () -> {
             if (!paused) {
                 tryInteract();
             }
         });
-        bindAction(im, am, KeyStroke.getKeyStroke(KeyEvent.VK_H, 0, false), "use_potion", () -> {
+        Runnable usePotion = () -> {
             if (!paused) {
                 tryUsePotion();
             }
+        };
+        bindPressAction(im, am, KeyEvent.VK_H, "use_potion", usePotion);
+        bindPressAction(im, am, KeyEvent.VK_1, "use_potion_1", usePotion);
+        bindPressAction(im, am, KeyEvent.VK_ESCAPE, "escape", this::handleEscape);
+        bindPressAction(im, am, KeyEvent.VK_M, "minimap", miniMap::toggleOverview);
+    }
+
+    /**
+     * 누름 동작 등록. Swing은 키를 한 컴포넌트만 등록해 두면 숨겨진 화면에도 전달하므로,
+     * 게임 화면이 보일 때만 실행한다 (퀴즈 중 E, H 등이 게임에 먹히지 않게).
+     */
+    private void bindPressAction(InputMap im, ActionMap am, int keyCode, String name, Runnable action) {
+        bindAction(im, am, KeyStroke.getKeyStroke(keyCode, 0, false), name, () -> {
+            if (panel.isShowing()) {
+                action.run();
+            }
         });
-        bindAction(im, am, KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0, false), "escape", this::handleEscape);
-        bindAction(im, am, KeyStroke.getKeyStroke(KeyEvent.VK_M, 0, false), "minimap", miniMap::toggleOverview);
     }
 
     @FunctionalInterface
@@ -347,7 +379,7 @@ public class GameScreen extends BaseScreen {
     }
 
     private void bindMoveKey(InputMap im, ActionMap am, int keyCode, String prefix, PlayerInputSetter setter) {
-        bindAction(im, am, KeyStroke.getKeyStroke(keyCode, 0, false), prefix + "_down", () -> {
+        bindPressAction(im, am, keyCode, prefix + "_down", () -> {
             if (paused) {
                 return;
             }
@@ -406,9 +438,14 @@ public class GameScreen extends BaseScreen {
                 gameService::submitAnswer,
                 this::toJudgement,
                 gameService::cancelQuiz)
-                .withMinigameRevive(gameService::reviveAfterMinigame);
+                .withMinigameRevive(gameService::reviveAfterMinigame)
+                .withEnemyHp(gameService::getEnemyHp, gameService::getEnemyMaxHp)
+                .withTimeOut(gameService::timeOut)
+                .withRecoveryPrompt(gameService::isAskingPotion, gameService::answerPotion);
 
-        launcher.startBattle(rules, "플레이어", source.getType().name(), QUIZ_TIME_LIMIT_SECONDS, this::onQuizBattleExit);
+        String nickname = gameService.getNickname();
+        launcher.startBattle(rules, nickname != null ? nickname : "플레이어", source.getType().name(),
+                QUIZ_TIME_LIMIT_SECONDS, this::onQuizBattleExit);
     }
 
     private QuizBattleController.Judgement toJudgement(AnswerResult r) {
@@ -417,22 +454,25 @@ public class GameScreen extends BaseScreen {
                 r.getDamageTaken(),
                 r.getBossDamage(),
                 r.isPlayerDead(),
-                r.isCorrect() || r.isBossDefeated());
+                r.isBossDefeated()); // 정답이어도 적 HP가 남으면 전투를 계속한다
     }
 
     private void onQuizBattleExit(QuizBattleController.ExitReason reason) {
         switch (reason) {
             case RESTART_STAGE -> {
-                if (gameService.canRestartFromSave() && gameService.restartFromSave()) {
-                    lastObservedState = null;
-                    screenManager.show(ScreenType.GAME);
-                } else {
-                    screenManager.show(ScreenType.START);
-                }
+                // 저장한 적 없는 새 게임은 세이브가 없으므로 현재 스테이지 처음부터
+                boolean restarted = (gameService.canRestartFromSave() && gameService.restartFromSave())
+                        || gameService.restartStage();
+                screenManager.show(restarted ? ScreenType.GAME : ScreenType.START);
             }
-            case STAGE_SELECT -> screenManager.show(ScreenType.START);
+            case STAGE_SELECT, MAIN_MENU -> {
+                // 죽은 상태로 남으면 '시작'에서 멈추므로, 현재 스테이지 처음 상태로 되돌려 두고 나간다
+                if (!gameService.restartStage()) {
+                    gameService.endGame();
+                }
+                screenManager.show(ScreenType.START);
+            }
             case MINIGAME -> openCodeMiniGame();
-            case MAIN_MENU -> screenManager.show(ScreenType.START);
             case VICTORY, NO_QUIZ, ABORTED, GO_RECOVER -> {
             }
         }

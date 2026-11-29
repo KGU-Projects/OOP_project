@@ -135,6 +135,25 @@ public class QuizBattleWiringCheck {
         settle(300);
     }
 
+    static String correctChoice() {
+        return "choice" + ((game.model.quiz.ChoiceQuiz) quiz.getCurrentQuiz()).getAnswerNo();
+    }
+
+    static String wrongChoice() {
+        return "choice" + (((game.model.quiz.ChoiceQuiz) quiz.getCurrentQuiz()).getAnswerNo() == 1 ? 2 : 1);
+    }
+
+    /** 적 HP가 0이 될 때까지 '다음 문제'와 정답을 반복한다 */
+    static void answerUntilResolved(String objectId) throws Exception {
+        for (int i = 0; i < 5 && !gs.getState().isObjectResolved(objectId); i++) {
+            if (waitFor(() -> showing("nextButton"), 1500)) {
+                click("nextButton");
+            }
+            click(correctChoice());
+        }
+        waitFor(() -> showing("returnButton"), 3000);
+    }
+
     /** GameApp.initGame과 같은 구성으로 게임을 띄우고 stageNo 스테이지를 시작한다. */
     static void setup(int stageNo) throws Exception {
         Path tmp = Files.createTempDirectory("quiz-wiring");
@@ -232,8 +251,8 @@ public class QuizBattleWiringCheck {
         check(label("stageLabel").equals("STAGE 2") || label("stageLabel").equals("STAGE 2 "), "실제 플레이 중인 스테이지 번호 표시: " + label("stageLabel"));
         check(label("monsterName").equals("골렘") && quiz.getMonsterType() == QuizScreen.MonsterType.GOLEM, "MONSTER → 이름 '골렘' + 골렘 이미지: " + label("monsterName"));
         check(hearts("playerHearts") == gs.getState().getHp() && gs.getState().getHp() == 3, "플레이어 HP 3/3 (GameState) 표시");
-        check(!find(frame.getContentPane(), "monsterHearts").isShowing() || ((SketchHearts) find(frame.getContentPane(), "monsterHearts")).getMaxHp() == 0,
-                "몬스터 HP: GameService에 몬스터 HP가 없어 표시하지 않음(가짜 HP 없음)");
+        check(showing("monsterHearts") && hearts("monsterHearts") == gs.getEnemyHp() && gs.getEnemyHp() == 3,
+                "몬스터 HP 3/3 (GameService.getEnemyHp) 표시");
         gap(label("playerName").equals("테스터닉"), "실제 로그인 닉네임 표시 (지금 GameScreen이 \"플레이어\"를 넘김: '" + label("playerName") + "')",
                 "GameScreen.openQuizFor에서 launcher.startBattle(rules, gameService.getNickname(), ...) 로 변경");
         boolean layoutAuto = quiz.getAppliedChoiceLayout() != null;
@@ -267,15 +286,12 @@ public class QuizBattleWiringCheck {
 
         // 시간 초과는 제한시간 20초라 대기 대신 화면 타이머 만료 경로를 확인: 남은 시간 표시가 줄어드는지만 본다 (전투 규칙은 SketchTest에서 검증)
         // HP 1 + 회복 아이템
-        click(wrong);
         gs.getState().addItem(ItemType.HEALTH_POTION, 1);
+        click(wrongChoice());
         check(gs.getState().getHp() == 1, "오답 2회째 → HP 1");
-        gap(quiz.getPopup() == QuizScreen.PopupType.LOW_HP, "HP 1 + 회복 아이템 보유 → 경고 팝업 (지금은 " + quiz.getPopup() + ")",
-                "GameScreen.openQuizFor의 GameServiceBattleRules에 .withRecoveryItemUse(() -> gameService.useItem(ItemType.HEALTH_POTION)) 연결");
-        if (quiz.getPopup() == QuizScreen.PopupType.LOW_HP) {
-            click("popupPrimary");
-            check(gs.getState().getHp() == 2 && gs.getState().getItemCount(ItemType.HEALTH_POTION) == 0, "회복 아이템 사용 → HP 2, 포션 0");
-        }
+        check(waitFor(() -> quiz.getPopup() == QuizScreen.PopupType.LOW_HP, 3000), "HP 1 + 회복 아이템 보유 → 경고 팝업 (" + quiz.getPopup() + ")");
+        click("popupPrimary");
+        check(gs.getState().getHp() == 2 && gs.getState().getItemCount(ItemType.HEALTH_POTION) == 0, "회복 아이템 사용 → HP 2, 포션 0");
 
         // 전투 중단 → 맵 복귀, HP 유지, 몬스터는 그대로
         edt(() -> {
@@ -295,11 +311,12 @@ public class QuizBattleWiringCheck {
         moveTo(mon);
         check(waitFor(QuizBattleWiringCheck::inBattle, 5000), "중단 뒤 몬스터 위치에 다시 접근하면 재전투");
         check(gs.getState().getHp() == hpBefore && hearts("playerHearts") == hpBefore, "같은 스테이지 안에서 플레이어 HP 유지: " + hearts("playerHearts"));
-        int answer = ((game.model.quiz.ChoiceQuiz) quiz.getCurrentQuiz()).getAnswerNo();
         int score = gs.getState().getScore();
-        java.util.List<String> killFx = sampleFloaters("choice" + answer);
-        check(killFx.isEmpty(), "몬스터 HP가 없는 실제 게임에서 정답 → 가짜 몬스터 피해량을 표시하지 않는다: " + killFx);
-        check(gs.getState().isObjectResolved("MON1") && gs.getState().getScore() > score, "정답 → 몬스터 처치 상태 반영(MON1 해결), 점수 +" + (gs.getState().getScore() - score));
+        click(correctChoice());
+        check(!gs.getState().isObjectResolved("MON1") && gs.getEnemyHp() == 2 && waitFor(() -> showing("nextButton"), 3000),
+                "정답 1회 → 몬스터 HP 2, 전투 계속");
+        answerUntilResolved("MON1");
+        check(gs.getState().isObjectResolved("MON1") && gs.getState().getScore() > score, "정답 3회 → 몬스터 처치 상태 반영(MON1 해결), 점수 +" + (gs.getState().getScore() - score));
         check(quiz.getPhase() == QuizScreen.Phase.FINISHED && showing("returnButton"), "처치 후 승리 화면(돌아가기 버튼)");
         click("returnButton");
         check(sm.getCurrentType() == ScreenType.GAME, "처치 후 맵 복귀");
@@ -320,29 +337,24 @@ public class QuizBattleWiringCheck {
             }
         }
         check(quiz.getPopup() == QuizScreen.PopupType.GAME_OVER && !showing("timerLabel"), "HP 0 → GAME OVER 팝업, 타이머 숨김");
+        check(showing("popupTertiary"), "GAME OVER 버튼은 미니게임 / 재시작 / 메인 화면");
         click("popupSecondary"); // 재시작
-        check(sm.getCurrentType() != ScreenType.QUIZ, "GAME OVER → 재시작: 전투 화면을 떠남 (" + sm.getCurrentType() + ")");
+        check(sm.getCurrentType() == ScreenType.GAME && gs.getState().getHp() == 3, "GAME OVER → 재시작: 저장 전에도 현재 스테이지 처음 (" + sm.getCurrentType() + ")");
 
-        // GAME OVER 미니게임 / 메인 화면 → GameScreen이 처리하는지
-        for (int i = 0; i < 2; i++) {
-            setup(2);
-            moveTo(object("TRAP1"));
-            check(waitFor(QuizBattleWiringCheck::inBattle, 5000), "함정 전투 시작 (GAME OVER 버튼 " + (i == 0 ? "미니게임" : "메인 화면") + " 확인)");
-            int c2 = ((game.model.quiz.ChoiceQuiz) quiz.getCurrentQuiz()).getAnswerNo();
-            String w2 = "choice" + (c2 == 1 ? 2 : 1);
-            while (gs.getState().getHp() > 0) {
-                click(w2);
-                if (gs.getState().getHp() > 0 && quiz.getPopup() == null) {
-                    click("nextButton");
-                } else if (quiz.getPopup() == QuizScreen.PopupType.LOW_HP) {
-                    click("popupSecondary");
-                    click("nextButton");
-                }
+        // GAME OVER 메인 화면
+        setup(2);
+        moveTo(object("TRAP1"));
+        check(waitFor(QuizBattleWiringCheck::inBattle, 5000), "함정 전투 시작 (GAME OVER 메인 화면 확인)");
+        while (gs.getState().getHp() > 0) {
+            click(wrongChoice());
+            if (gs.getState().getHp() > 0) {
+                click("nextButton");
             }
-            click(i == 0 ? "popupPrimary" : "popupTertiary");
-            gap(sm.getCurrentType() != ScreenType.QUIZ, "GAME OVER → " + (i == 0 ? "미니게임" : "메인 화면") + " 이동 (지금: " + sm.getCurrentType() + ")",
-                    "GameScreen.onQuizBattleExit에 " + (i == 0 ? "MINIGAME" : "MAIN_MENU") + " 처리 추가 (미니게임 화면/START 화면으로 이동)");
         }
+        check(waitFor(() -> quiz.getPopup() == QuizScreen.PopupType.GAME_OVER, 3000), "HP 0 → GAME OVER 팝업");
+        click("popupTertiary"); // 메인 화면
+        check(sm.getCurrentType() == ScreenType.START && gs.getState().getHp() == 3 && gs.getState().getStage().getNumber() == 2,
+                "GAME OVER → 메인 화면, '시작'은 현재 스테이지 처음부터 (" + sm.getCurrentType() + ")");
 
         // ---------------- 미믹 상자 (스테이지 3의 MIM1, E 키로 열기)
         setup(3);
@@ -357,9 +369,7 @@ public class QuizBattleWiringCheck {
         int hp0 = gs.getState().getHp();
         check(waitFor(() -> quiz.getPhase() == QuizScreen.Phase.SHOWING_RESULT, 24000) && gs.getState().getHp() == hp0 - 1,
                 "시간 초과(제한시간 20초) → GameState HP " + hp0 + " → " + gs.getState().getHp() + ", 결과 화면");
-        click("nextButton");
-        int c3 = ((game.model.quiz.ChoiceQuiz) quiz.getCurrentQuiz()).getAnswerNo();
-        click("choice" + c3);
+        answerUntilResolved("MIM1");
         check(gs.getState().isObjectResolved("MIM1"), "미믹 퀴즈 정답 → 미믹 해결 상태 반영");
         click("returnButton");
         check(sm.getCurrentType() == ScreenType.GAME, "미믹 처치 후 맵 복귀");
