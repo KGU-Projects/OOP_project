@@ -1,0 +1,4 @@
+# 배경이미지|화자이미지|화자|대사
+bg_field.png|portrait_protagonist.png|키보드 용사|생각보다 어렵지 않았네.
+bg_field.png|portrait_protagonist.png|키보드 용사|근데 램이 없잖아. 여기가 아닌가 보다.
+bg_field.png|portrait_protagonist.png|키보드 용사|...집 가서 게임하고 싶다.

@@ -52,12 +52,11 @@ public class GameScreen extends BaseScreen {
     private static final int STAGE_CLEAR_DELAY_MS = 1200;
     private static final int ALL_CLEAR_DELAY_MS = 5000;
     private static final int PAUSE_DRAWER_WIDTH = 340;
-    private static final String PLACEHOLDER_TEXTURE = "example-picture.png";
     private static final Color BG = Color.BLACK;
     private static final Color FG = Color.WHITE;
 
     private final GameService gameService;
-    private final BufferedImage placeholderTexture;
+    private final ImageLoader imageLoader;
     private final PlayerAnimator playerAnimator;
     private final StageArt stageArt;
 
@@ -86,25 +85,24 @@ public class GameScreen extends BaseScreen {
     public GameScreen(ScreenManager screenManager, GameService gameService, ImageLoader imageLoader) {
         super(screenManager, new BorderLayout());
         this.gameService = gameService;
-        ImageLoader loader = (imageLoader != null) ? imageLoader : new ImageLoader();
-        this.placeholderTexture = loader.get(PLACEHOLDER_TEXTURE).orElse(null);
-        this.playerAnimator = new PlayerAnimator(loader, placeholderTexture);
+        this.imageLoader = (imageLoader != null) ? imageLoader : new ImageLoader();
+        this.playerAnimator = new PlayerAnimator(this.imageLoader);
 
-        this.stageArt = new StageArt(loader);
+        this.stageArt = new StageArt(this.imageLoader);
 
         this.camera = new Camera(VIEWPORT_COLS, VIEWPORT_ROWS);
         this.canvas = new MapCanvas(
                 camera,
-                ObjectRendererRegistry.createTexturedDefault(placeholderTexture, stageArt),
+                ObjectRendererRegistry.createTexturedDefault(this.imageLoader, stageArt),
                 this::currentState,
                 this::findNearbyInteractable,
                 this::currentStatusText,
-                placeholderTexture,
+                this.imageLoader,
                 playerAnimator);
 
         this.miniMap = new MiniMap(gameService::getAllStages);
         canvas.setMiniMap(miniMap);
-        SketchAssets sketchAssets = new SketchAssets(loader);
+        SketchAssets sketchAssets = new SketchAssets(this.imageLoader);
         miniMap.setSkin(new StoneSkin(sketchAssets));
         canvas.setStageArt(stageArt);
         canvas.setIntroNotice(new StoneSkin(sketchAssets), () -> statusIsIntro && statusTimer > 0.0);
@@ -112,9 +110,9 @@ public class GameScreen extends BaseScreen {
         this.pauseOverlay = createPauseOverlay(sketchAssets);
 
         // 상단 바는 맵 캔버스 위쪽의 별도 영역이다: 맵 좌표·카메라·충돌에는 영향이 없고, 캔버스가 남은 영역에 맞춰 그린다.
-        StageBackdrop backdrop = new StageBackdrop(loader);
+        StageBackdrop backdrop = new StageBackdrop(this.imageLoader);
         canvas.setStageBackdrop(backdrop);
-        this.hudBar = new StageHudBar(new SketchAssets(loader), backdrop, this::onHudEscape);
+        this.hudBar = new StageHudBar(new SketchAssets(this.imageLoader), backdrop, this::onHudEscape);
         JPanel gameBase = new JPanel(new BorderLayout());
         gameBase.setOpaque(true);
         gameBase.setBackground(BG);
@@ -287,11 +285,9 @@ public class GameScreen extends BaseScreen {
     }
 
     private void advanceAfterStageClear(GameState clearedState) {
-        // 기다리는 사이에 다른 세이브를 불러왔으면 아무것도 하지 않는다
         if (currentState() != clearedState) {
             return;
         }
-        // 기다리는 사이에 타이틀 등으로 나갔으면 화면은 그대로 두고 진행 상태만 넘긴다
         boolean onGameScreen = screenManager != null && screenManager.getCurrentType() == ScreenType.GAME;
         int nextStageNo = clearedState.getStage().getNumber() + 1;
         if (gameService.hasStage(nextStageNo) && gameService.loadStage(nextStageNo)) {
@@ -300,7 +296,6 @@ public class GameScreen extends BaseScreen {
             }
             return;
         }
-        // 마지막 스테이지까지 깼다: 다음 '시작'은 새 게임
         gameService.endGame();
         if (onGameScreen) {
             screenManager.show(ScreenType.START);
@@ -345,10 +340,6 @@ public class GameScreen extends BaseScreen {
         bindPressAction(im, am, KeyEvent.VK_M, "minimap", miniMap::toggleOverview);
     }
 
-    /**
-     * 누름 동작 등록. Swing은 키를 한 컴포넌트만 등록해 두면 숨겨진 화면에도 전달하므로,
-     * 게임 화면이 보일 때만 실행한다 (퀴즈 중 E, H 등이 게임에 먹히지 않게).
-     */
     private void bindPressAction(InputMap im, ActionMap am, int keyCode, String name, Runnable action) {
         bindAction(im, am, KeyStroke.getKeyStroke(keyCode, 0, false), name, () -> {
             if (panel.isShowing()) {
@@ -438,19 +429,17 @@ public class GameScreen extends BaseScreen {
                 r.getDamageTaken(),
                 r.getBossDamage(),
                 r.isPlayerDead(),
-                r.isBossDefeated()); // 정답이어도 적 HP가 남으면 전투를 계속한다
+                r.isBossDefeated());
     }
 
     private void onQuizBattleExit(QuizBattleController.ExitReason reason) {
         switch (reason) {
             case RESTART_STAGE -> {
-                // 저장한 적 없는 새 게임은 세이브가 없으므로 현재 스테이지 처음부터
                 boolean restarted = (gameService.canRestartFromSave() && gameService.restartFromSave())
                         || gameService.restartStage();
                 screenManager.show(restarted ? ScreenType.GAME : ScreenType.START);
             }
             case STAGE_SELECT, MAIN_MENU -> {
-                // 죽은 상태로 남으면 '시작'에서 멈추므로, 현재 스테이지 처음 상태로 되돌려 두고 나간다
                 if (!gameService.restartStage()) {
                     gameService.endGame();
                 }

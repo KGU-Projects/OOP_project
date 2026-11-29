@@ -1,0 +1,5 @@
+# 배경이미지|화자이미지|화자|대사
+bg_field.png|portrait_protagonist.png|키보드 용사|여기도 없어. 역시 출발하기 전에 어디로 가야 하는지 물어봐야 했나?
+bg_field.png|portrait_protagonist.png|키보드 용사|..으흠! 여보세요~ 길을 모르겠는데 저 어디로 가야 돼요?
+bg_field.png|portrait_extra_radio.png|엑 스트라|동쪽에 큰 탑이 보이십니까. 거기로 가십시오.
+bg_tower.png|portrait_protagonist.png|키보드 용사|..벌써부터 무릎이 아프네.
