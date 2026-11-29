@@ -492,7 +492,7 @@ final class MapCanvas extends JPanel {
         }
 
         if (state.isStageCleared()) {
-            drawCenterNotice(g2, vx, vy, vw, vh, clearNotice != null ? clearNotice : "STAGE CLEAR [ESC]");
+            drawCenterNotice(g2, vx, vy, vw, vh, clearNotice != null ? clearNotice : "STAGE CLEAR!  잠시 후 다음 스테이지로 이동합니다");
         } else if (state.isDead()) {
             drawCenterNotice(g2, vx, vy, vw, vh, "GAME OVER [ESC]");
         }
