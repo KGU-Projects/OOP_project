@@ -438,6 +438,7 @@ public class GameScreen extends BaseScreen {
                 gameService::submitAnswer,
                 this::toJudgement,
                 gameService::cancelQuiz)
+                .withMinigameRevive(gameService::reviveAfterMinigame)
                 .withEnemyHp(gameService::getEnemyHp, gameService::getEnemyMaxHp)
                 .withTimeOut(gameService::timeOut)
                 .withRecoveryPrompt(gameService::isAskingPotion, gameService::answerPotion);
@@ -471,19 +472,36 @@ public class GameScreen extends BaseScreen {
                 }
                 screenManager.show(ScreenType.START);
             }
-            // MINIGAME: 미니게임 화면이 없어 GAME OVER 팝업에 버튼을 띄우지 않는다
-            case VICTORY, NO_QUIZ, ABORTED, GO_RECOVER, MINIGAME -> {
+            case MINIGAME -> openCodeMiniGame();
+            case VICTORY, NO_QUIZ, ABORTED, GO_RECOVER -> {
             }
         }
+    }
+
+    private void openCodeMiniGame() {
+        if (!(screenManager.getScreen(ScreenType.CODE_MINIGAME) instanceof CodeTypingMiniGameScreen miniGame)) {
+            throw new IllegalStateException("코드 타자 미니게임 화면이 등록되어 있지 않습니다");
+        }
+        miniGame.begin(
+                () -> {
+                    if (quizLauncher == null || !quizLauncher.resumeAfterMinigame()) {
+                        miniGame.showTransitionError("전투 화면으로 돌아가지 못했습니다.");
+                    }
+                },
+                () -> {
+                    if (quizLauncher == null || !quizLauncher.returnToGameOver()) {
+                        miniGame.showTransitionError("GAME OVER 화면으로 돌아가지 못했습니다.");
+                    }
+                });
+        screenManager.show(ScreenType.CODE_MINIGAME);
     }
 
     private QuizBattleLauncher getOrCreateQuizLauncher() {
         if (quizLauncher != null) {
             return quizLauncher;
         }
-        if (screenManager != null && screenManager.getScreen(ScreenType.QUIZ) instanceof QuizScreen quiz) {
+        if (screenManager != null && screenManager.getScreen(ScreenType.QUIZ) instanceof QuizScreen) {
             quizLauncher = new QuizBattleLauncher(screenManager);
-            quiz.setMinigameOffered(false);
         }
         return quizLauncher;
     }

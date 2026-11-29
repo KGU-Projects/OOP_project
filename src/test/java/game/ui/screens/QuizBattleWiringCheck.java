@@ -10,6 +10,7 @@ import game.repository.file.FileSaveRepository;
 import game.repository.file.FileStageRepository;
 import game.repository.file.FileUserRepository;
 import game.service.GameService;
+import game.service.SaveService;
 import game.service.UserService;
 import game.ui.ImageLoader;
 import game.ui.ScreenManager;
@@ -167,7 +168,7 @@ public class QuizBattleWiringCheck {
             sm = new ScreenManager(c, cl);
             UserService users = new UserService(new FileUserRepository(tmp.resolve("users.txt")));
             gs = new GameService(new FileQuizRepository(Path.of("data/quiz.txt")), new FileStageRepository(Path.of("data/stages")),
-                    new FileSaveRepository(tmp.resolve("saves")), users);
+                    new SaveService(new FileSaveRepository(tmp.resolve("saves"))), users);
             ImageLoader loader = new ImageLoader();
             sm.register(ScreenType.START, new StartScreen(sm));
             sm.register(ScreenType.GAME, new GameScreen(sm, gs, loader));
@@ -336,8 +337,8 @@ public class QuizBattleWiringCheck {
             }
         }
         check(quiz.getPopup() == QuizScreen.PopupType.GAME_OVER && !showing("timerLabel"), "HP 0 → GAME OVER 팝업, 타이머 숨김");
-        check(!showing("popupTertiary"), "미니게임 화면이 없어 GAME OVER 버튼은 재시작 / 메인 화면 두 개");
-        click("popupPrimary"); // 재시작
+        check(showing("popupTertiary"), "GAME OVER 버튼은 미니게임 / 재시작 / 메인 화면");
+        click("popupSecondary"); // 재시작
         check(sm.getCurrentType() == ScreenType.GAME && gs.getState().getHp() == 3, "GAME OVER → 재시작: 저장 전에도 현재 스테이지 처음 (" + sm.getCurrentType() + ")");
 
         // GAME OVER 메인 화면
@@ -351,7 +352,7 @@ public class QuizBattleWiringCheck {
             }
         }
         check(waitFor(() -> quiz.getPopup() == QuizScreen.PopupType.GAME_OVER, 3000), "HP 0 → GAME OVER 팝업");
-        click("popupSecondary");
+        click("popupTertiary"); // 메인 화면
         check(sm.getCurrentType() == ScreenType.START && gs.getState().getHp() == 3 && gs.getState().getStage().getNumber() == 2,
                 "GAME OVER → 메인 화면, '시작'은 현재 스테이지 처음부터 (" + sm.getCurrentType() + ")");
 

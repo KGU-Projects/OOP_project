@@ -47,6 +47,7 @@ public final class AudioAssetGenerator {
             writeIfMissing("sfx-chest.wav", .55, 17);
             Files.writeString(versionFile, AUDIO_VERSION, StandardCharsets.UTF_8);
         }
+        writeIfMissing("sfx-jump.wav", .45, 18);
         generated = true;
     }
 
@@ -70,6 +71,7 @@ public final class AudioAssetGenerator {
         write(output.resolve("sfx-victory.wav"), .65, 15);
         write(output.resolve("sfx-defeat.wav"), .55, 16);
         write(output.resolve("sfx-chest.wav"), .55, 17);
+        write(output.resolve("sfx-jump.wav"), .45, 18);
     }
 
     private static void writeIfMissing(String filename, double amplitude, int preset) throws IOException {
@@ -159,8 +161,18 @@ public final class AudioAssetGenerator {
             case 15: return reward(t, 1.55, amplitude, new double[]{261.63, 329.63, 392.00, 523.25, 659.25, 783.99, 1046.50});
             case 16: return descending(t, 1.45, amplitude, new double[]{392, 329.63, 261.63, 196, 146.83});
             case 17: return reward(t, 0.90, amplitude, new double[]{440, 659.25, 880, 1318.51});
+            case 18: return jump(t, amplitude);
             default: return 0;
         }
+    }
+
+    private static double jump(double t, double amplitude) {
+        double duration = 0.22;
+        if (t > duration) return 0;
+        double progress = t / duration;
+        double phase = 2 * Math.PI * (260 * t + 0.5 * (660 / duration) * t * t);
+        double envelope = Math.pow(1 - progress, 1.4);
+        return amplitude * envelope * (0.8 * Math.sin(phase) + 0.18 * Math.sin(2 * phase));
     }
 
     private static double reward(double t, double duration, double amplitude, double[] notes) {

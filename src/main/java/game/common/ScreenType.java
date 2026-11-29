@@ -8,6 +8,7 @@ public enum ScreenType {
     GAME,
     PAUSE,
     QUIZ,
+    CODE_MINIGAME,
     CUTSCENE,
     PLACEHOLDER
 }
