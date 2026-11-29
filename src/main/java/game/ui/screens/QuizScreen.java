@@ -511,6 +511,7 @@ public class QuizScreen extends BaseScreen {
     private final SketchButton popupSecondary;
     private final SketchButton popupTertiary;
     private int popupButtonCount;
+    private boolean minigameOffered = true;
     private PopupType popup;
     private PopupChoice popupPrimaryChoice;
     private PopupChoice popupSecondaryChoice;
@@ -943,10 +944,21 @@ public class QuizScreen extends BaseScreen {
         setEndNote("GAME OVER" + (message == null || message.isBlank() ? "" : " - " + message), WARNING);
         phase = Phase.FINISHED;
         closePopup();
-        showPopup(PopupType.GAME_OVER, "GAME OVER", message,
-                PopupChoice.GAME_OVER_MINIGAME, "미니게임",
-                PopupChoice.GAME_OVER_RESTART, "재시작",
-                PopupChoice.GAME_OVER_MAIN, "메인 화면");
+        if (minigameOffered) {
+            showPopup(PopupType.GAME_OVER, "GAME OVER", message,
+                    PopupChoice.GAME_OVER_MINIGAME, "미니게임",
+                    PopupChoice.GAME_OVER_RESTART, "재시작",
+                    PopupChoice.GAME_OVER_MAIN, "메인 화면");
+        } else {
+            showPopup(PopupType.GAME_OVER, "GAME OVER", message,
+                    PopupChoice.GAME_OVER_RESTART, "재시작",
+                    PopupChoice.GAME_OVER_MAIN, "메인 화면");
+        }
+    }
+
+    /** GAME OVER 팝업에 '미니게임'을 넣을지. 미니게임 화면이 연결되지 않은 게임은 false로 둔다 (기본 true). */
+    public void setMinigameOffered(boolean offered) {
+        this.minigameOffered = offered;
     }
 
     /** 일시정지 팝업을 연다 (X 버튼·ESC와 같다). 답을 입력하는 중이거나 결과를 보는 중에만 열린다. */
