@@ -25,7 +25,10 @@ public final class SketchAssets {
     /** 이미지 폴더 (resources 기준) */
     public static final String ROOT = "escape_quiz_assets/";
 
-    public static final String LOGO = ROOT + "logo.png";
+    /** CODE ESCAPE 로고(검정 글씨, 석판 위용). 예전 ESCAPE 로고는 logo.png */
+    public static final String LOGO = ROOT + "logo_code_escape.png";
+    public static final String STONE_PANEL = ROOT + "stone_panel.png";
+    public static final String HERO_PORTRAIT = ROOT + "hero_portrait.png";
     public static final String STAGE_FRAME = ROOT + "stage_frame.png";
     public static final String BUTTON_EXIT = ROOT + "button_exit.png";
     public static final String BUTTON_WIDE = ROOT + "button_wide.png";
@@ -99,7 +102,7 @@ public final class SketchAssets {
     }
 
     /** 절반씩 줄여 가며 목표 크기로 만든다 (한 번에 크게 줄일 때 생기는 계단·잡티 방지). */
-    static BufferedImage scale(BufferedImage src, int w, int h) {
+    public static BufferedImage scale(BufferedImage src, int w, int h) {
         BufferedImage cur = src;
         int cw = src.getWidth();
         int ch = src.getHeight();

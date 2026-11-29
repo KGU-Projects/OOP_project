@@ -265,7 +265,7 @@ public final class QuizBattleController implements QuizScreen.QuizListener {
         lowHpPopupOpen = false;
         awaitingJudgement = true;
         screen.resumeQuizAfterRevive(currentQuiz, questionCount, timeLimitSeconds);
-        refreshHp(); // HP 2 반영 (회복 효과)
+        refreshHp(); // 규칙이 회복시킨 HP 반영 (GameService는 최대 HP까지 회복)
         return true;
     }
 

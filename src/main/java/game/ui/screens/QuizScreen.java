@@ -7,6 +7,7 @@ import game.ui.BaseScreen;
 import game.ui.GameFonts;
 import game.ui.ImageLoader;
 import game.ui.ScreenManager;
+import game.ui.components.CardFill;
 import game.ui.components.SketchAssets;
 import game.ui.components.SketchButton;
 import game.ui.components.SketchHearts;
@@ -17,6 +18,8 @@ import game.ui.components.SketchLayout.Spec;
 import game.ui.components.SketchRichText;
 import game.ui.components.SketchScrollBarUI;
 import game.ui.components.SketchText;
+import game.ui.components.StageBackgrounds;
+import game.ui.components.StonePanel;
 import game.ui.components.SpriteArt;
 
 import javax.swing.AbstractAction;
@@ -242,9 +245,20 @@ public class QuizScreen extends BaseScreen {
     // 같은 배율로 옮기고 화면 전체를 창 가운데에 놓는다 (문제 틀은 항상 가로 정중앙).
     // 이미지 크기는 원본(투명 여백 제외)의 0.5배라서 틀·버튼·입력창의 손그림 선 굵기가 서로 같다.
     // ---------------------------------------------------------------------
-    private static final Spec LOGO = SketchLayout.center(28, 26, 200, 52);
-    private static final Spec STAGE_FRAME = SketchLayout.center(244, 26, 148, 52);
-    private static final Spec STAGE_TEXT = SketchLayout.center(254, 31, 128, 42);
+    /** 상단 왼쪽 석판 안에 CODE ESCAPE 로고와 STAGE 틀이 나란히 놓인다 (로고는 비율을 지키고 칸 안 세로 중앙) */
+    private static final Spec TOP_SLAB = SketchLayout.center(20, 14, 424, 72);
+    private static final Spec LOGO = SketchLayout.center(38, 28, 228, 44);
+    private static final Spec STAGE_FRAME = SketchLayout.center(282, 25, 142, 50);
+    /** STAGE 글자 칸은 틀과 중심이 같다(좌우·상하 여백 같음): 글자는 이 칸의 정중앙에 그려진다 */
+    private static final Spec STAGE_TEXT = SketchLayout.center(294, 32, 118, 36);
+    /**
+     * 스테이지 배경(어두운 벽돌)을 깔 때만 나타나는 바탕: HP·이름·TIME·ESC 글자 뒤의 석판. (문제 틀 안은 CardFill이 채운다.)
+     * 종이색 배경에서는 보이지 않아 기존 모습 그대로다.
+     */
+    private static final Spec PLAYER_SLAB = SketchLayout.center(36, 178, 288, 106);
+    private static final Spec MONSTER_SLAB = SketchLayout.center(956, 178, 288, 106);
+    private static final Spec TIME_SLAB = SketchLayout.center(546, 72, 188, 60);
+    private static final Spec ESC_SLAB = SketchLayout.center(1172, 12, 96, 98);
     private static final Spec EXIT_BUTTON = SketchLayout.center(1196, 22, 48, 48);
     private static final Spec ESC_TEXT = SketchLayout.center(1176, 70, 88, 38);
     private static final Spec TIME_TEXT = SketchLayout.center(440, 78, 400, 54);
@@ -389,7 +403,7 @@ public class QuizScreen extends BaseScreen {
     private static final String ASSET_ROOT = SketchAssets.ROOT;
     /** 기본으로 읽는 캐릭터 이미지(resources 기준). 파일이 없으면 임시 표시가 나온다. */
     /** 퀴즈 화면에서만 쓰는 채색본(원본 player.png의 선은 그대로, 색만 입힌 별도 파일). 원본 파일은 수정하지 않는다. */
-    public static final String PLAYER_IMAGE_FILE = ASSET_ROOT + "player_color.png";
+    public static final String PLAYER_IMAGE_FILE = SketchAssets.HERO_PORTRAIT;
     public static final String MONSTER_IMAGE_FILE = MonsterType.GHOST.imageFile();
 
     private static final int TIMER_TICK_MS = 50;
@@ -453,6 +467,9 @@ public class QuizScreen extends BaseScreen {
     private final SketchLayout layout = new SketchLayout();
     private final Stage stage = new Stage();
     private String backgroundFile;
+    /** 지금 배경이 스테이지 번호로 정해진 것인지 */
+    private boolean stageBackgroundApplied;
+    private final List<Component> backdropSupport = new ArrayList<>();
     private double appliedScale = -1;
 
     // 상단
@@ -578,6 +595,7 @@ public class QuizScreen extends BaseScreen {
         add(textScroll, "bodyScroll", SketchLayout.center(CX, CY0, CW, 200));
 
         add(pauseButton, "pauseButton", EXIT_BUTTON);
+        stageLabel.setInkCentered(true); // STAGE n을 틀 안 가로·세로 정중앙에 (글자 획의 실제 경계 기준)
         add(stageLabel, "stageLabel", STAGE_TEXT);
         add(timerLabel, "timerLabel", TIME_TEXT);
         add(escLabel, "escLabel", ESC_TEXT);
@@ -591,9 +609,16 @@ public class QuizScreen extends BaseScreen {
         // 아래쪽에 놓이는 것들(틀·선·그림)
         add(inputFrame, "inputFrame", SketchLayout.center(CX, 540, CW, INPUT_H));
         add(new SketchImage(assets, SketchAssets.QUIZ_FRAME, 0.5f, 0.5f), "quizFrame", QUIZ_FRAME);
+        addBackdropSupport(new CardFill(assets, SketchAssets.QUIZ_FRAME, PAPER), "quizCardFill", QUIZ_FRAME);
         add(timerLine, "timerLine", TIMER_LINE);
         add(new SketchImage(assets, SketchAssets.STAGE_FRAME, 0.5f, 0.5f), "stageFrame", STAGE_FRAME);
         add(new SketchImage(assets, SketchAssets.LOGO, 0f, 0.5f), "logo", LOGO);
+        add(new StonePanel(assets), "topSlab", TOP_SLAB);
+        // 스테이지 배경 위에서 글자가 읽히도록: 석판 4개(HP·이름 2, TIME, ESC)와 문제 틀 안쪽 채우기. 배경이 있을 때만 보인다.
+        addBackdropSupport(new StonePanel(assets), "playerSlab", PLAYER_SLAB);
+        addBackdropSupport(new StonePanel(assets), "monsterSlab", MONSTER_SLAB);
+        addBackdropSupport(new StonePanel(assets), "timeSlab", TIME_SLAB);
+        addBackdropSupport(new StonePanel(assets), "escSlab", ESC_SLAB);
         add(playerView, "playerView", PLAYER_IMAGE);
         add(monsterView, "monsterView", monsterSpec(monsterType));
 
@@ -604,6 +629,13 @@ public class QuizScreen extends BaseScreen {
         inputField.setCaretColor(INK);
         inputField.addActionListener(e -> submitInput()); // Enter로 제출
         inputField.setFocusTraversalKeysEnabled(false);
+    }
+
+    /** 스테이지 배경이 있을 때만 보이는 바탕 요소를 붙인다 (처음에는 숨김). */
+    private void addBackdropSupport(Component c, String name, Spec spec) {
+        c.setVisible(stageBackgroundApplied);
+        backdropSupport.add(c);
+        add(c, name, spec);
     }
 
     private void add(Component c, String name, Spec spec) {
@@ -652,6 +684,28 @@ public class QuizScreen extends BaseScreen {
         this.stageNumberOverride = Math.max(0, stageNumber);
         if (currentQuiz != null) {
             stageLabel.setText("STAGE " + (stageNumberOverride > 0 ? stageNumberOverride : currentQuiz.getStageNo()));
+        }
+        applyStageBackground(stageNumberOverride);
+    }
+
+    /**
+     * 실제 플레이 중인 스테이지 번호에 맞는 공통 배경(맵 화면과 같은 파일)으로 바꾼다.
+     * 문제 데이터의 stageNo로는 정하지 않는다. 번호를 모르거나(0 이하) 지원하지 않는 번호면, 이 메서드가 깔았던 배경만 걷어 내고
+     * 기존 배경(직접 setBackgroundImage로 정한 것 또는 종이색)으로 돌아간다.
+     */
+    private void applyStageBackground(int stageNo) {
+        String file = StageBackgrounds.fileFor(stageNo);
+        if (file != null) {
+            if (!file.equals(backgroundFile)) {
+                setBackgroundImage(file);
+            }
+            stageBackgroundApplied = true;
+        } else if (stageBackgroundApplied) {
+            stageBackgroundApplied = false;
+            setBackgroundImage(null);
+        }
+        for (Component c : backdropSupport) {
+            c.setVisible(stageBackgroundApplied);
         }
     }
 

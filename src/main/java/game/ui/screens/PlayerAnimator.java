@@ -15,10 +15,10 @@ import java.util.Optional;
 final class PlayerAnimator {
 
     enum Frame {
-        IDLE("player-idle.png", "IDLE"),
-        RUN_1("player-run-1.png", "RUN 1"),
-        RUN_2("player-run-2.png", "RUN 2"),
-        JUMP("player-jump.png", "JUMP");
+        IDLE("player/player-idle.png", "IDLE"),
+        RUN_1("player/player-run-1.png", "RUN 1"),
+        RUN_2("player/player-run-2.png", "RUN 2"),
+        JUMP("player/player-jump.png", "JUMP");
 
         final String fileName;
         final String placeholderTag;
