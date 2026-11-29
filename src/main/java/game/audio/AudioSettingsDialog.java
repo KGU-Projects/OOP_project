@@ -59,8 +59,8 @@ public final class AudioSettingsDialog {
             }
         });
 
-        JSlider bgmSlider = volumeSlider(audio.getBgmVolume(), value -> audio.setBgmVolume(value));
-        JSlider sfxSlider = volumeSlider(audio.getSfxVolume(), value -> audio.setSfxVolume(value));
+        JSlider bgmSlider = volumeSlider(audio.getBgmVolume(), value -> audio.setBgmVolume((float) value));
+        JSlider sfxSlider = volumeSlider(audio.getSfxVolume(), value -> audio.setSfxVolume((float) value));
         JCheckBox muteBox = new JCheckBox("음소거", audio.isMuted());
         muteBox.addActionListener(event -> audio.setMuted(muteBox.isSelected()));
 

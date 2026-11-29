@@ -26,6 +26,7 @@ public class Player {
     private boolean leftPressed;
     private boolean rightPressed;
     private boolean jumpPressed;
+    private boolean jumpStarted;
 
     /** 전투 중단 직후 같은 오브젝트가 즉시 재발동하지 않도록 벗어날 때까지 억제한다. */
     private String suppressedObjectId;
@@ -41,6 +42,7 @@ public class Player {
         this.velY = 0.0;
         this.onGround = false;
         this.facingRight = true;
+        this.jumpStarted = false;
         this.suppressedObjectId = null;
         clearInputs();
     }
@@ -69,6 +71,7 @@ public class Player {
 
     /** 한 프레임(dt초) 동안 이동·충돌·자동 트리거(STEP/NEAR/ENTER)를 처리한다. */
     public GameObject.InteractionOutcome update(double dt, GameState state) {
+        jumpStarted = false;
         velX = 0.0;
         if (leftPressed && !rightPressed) {
             velX = -MOVE_SPEED;
@@ -81,12 +84,19 @@ public class Player {
         if (jumpPressed && onGround) {
             velY = JUMP_VELOCITY;
             onGround = false;
+            jumpStarted = true;
         }
         velY = Math.min(MAX_FALL_SPEED, velY + GRAVITY * dt);
 
         moveHorizontal(velX * dt, state);
         moveVertical(velY * dt, state);
         return checkAutomaticTriggers(state);
+    }
+
+    public boolean consumeJumpStarted() {
+        boolean started = jumpStarted;
+        jumpStarted = false;
+        return started;
     }
 
     private void moveHorizontal(double dx, GameState state) {

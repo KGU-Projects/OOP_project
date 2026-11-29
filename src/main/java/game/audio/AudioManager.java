@@ -18,7 +18,7 @@ import java.util.Map;
 /** Centralized playback for background music and one-shot effects. */
 public final class AudioManager {
     public enum Track {
-        START("bgm-start.wav"), GAME("bgm-game.mp3", "bgm-game.wav"), QUIZ("bgm-quiz.wav");
+        START("bgm-start.wav"), GAME("abyssal-eclipse-small.mp3", "bgm-game.wav"), QUIZ("bgm-quiz.wav");
         private final String file;
         private final String fallbackFile;
         Track(String file) { this(file, null); }
@@ -31,7 +31,7 @@ public final class AudioManager {
     public enum Sound {
         BUTTON("sfx-button.wav"), CORRECT("sfx-correct.wav"), WRONG("sfx-wrong.wav"),
         ATTACK("sfx-attack.wav"), HIT("sfx-hit.wav"), VICTORY("sfx-victory.wav"),
-        DEFEAT("sfx-defeat.wav"), CHEST("sfx-chest.wav");
+        DEFEAT("sfx-defeat.wav"), CHEST("sfx-chest.wav"), JUMP("sfx-jump.wav");
         private final String file;
         Sound(String file) { this.file = file; }
     }
@@ -216,21 +216,24 @@ public final class AudioManager {
     private static Clip load(AudioInputStream encoded) throws IOException, LineUnavailableException {
         try (AudioInputStream source = encoded) {
             AudioFormat sourceFormat = source.getFormat();
-            AudioInputStream pcm = source;
-            if (!isPcm(sourceFormat)) {
-                int channels = Math.max(1, Math.min(2, sourceFormat.getChannels()));
-                float sampleRate = sourceFormat.getSampleRate() > 0 ? sourceFormat.getSampleRate() : 44100f;
-                AudioFormat target = new AudioFormat(AudioFormat.Encoding.PCM_SIGNED, sampleRate, 16,
-                        channels, channels * 2, sampleRate, false);
-                pcm = AudioSystem.getAudioInputStream(target, source);
+            if (isPcm(sourceFormat)) {
+                return openClip(source);
             }
 
-            try (AudioInputStream decoded = pcm) {
-                Clip clip = AudioSystem.getClip();
-                clip.open(decoded);
-                return clip;
+            int channels = Math.max(1, Math.min(2, sourceFormat.getChannels()));
+            float sampleRate = sourceFormat.getSampleRate() > 0 ? sourceFormat.getSampleRate() : 44100f;
+            AudioFormat target = new AudioFormat(AudioFormat.Encoding.PCM_SIGNED, sampleRate, 16,
+                    channels, channels * 2, sampleRate, false);
+            try (AudioInputStream decoded = AudioSystem.getAudioInputStream(target, source)) {
+                return openClip(decoded);
             }
         }
+    }
+
+    private static Clip openClip(AudioInputStream audio) throws IOException, LineUnavailableException {
+        Clip clip = AudioSystem.getClip();
+        clip.open(audio);
+        return clip;
     }
 
     private static boolean isPcm(AudioFormat format) {
