@@ -2,6 +2,8 @@ package game.ui.components;
 
 import game.model.User;
 import game.service.UserService;
+import game.ui.GameFonts;
+import game.ui.ImageLoader;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -33,10 +35,17 @@ public class NicknamePopup extends JPanel {
 
     private static final long serialVersionUID = 1L;
     private static final Color DIM = new Color(0, 0, 0, 170);
-    private static final Color BACKGROUND = new Color(24, 24, 32);
-    private static final Color BORDER_COLOR = new Color(100, 100, 120);
-    private static final Color ERROR_COLOR = new Color(255, 110, 110);
-    private static final int BOX_WIDTH = 440;
+    /** 석판 위 글자색 / 입력창(어두운 칸) 색 */
+    private static final Color INK = new Color(30, 28, 26);
+    private static final Color INK_MUTED = new Color(78, 72, 66);
+    private static final Color FIELD_BG = new Color(31, 29, 33);
+    private static final Color FIELD_TEXT = new Color(238, 240, 244);
+    private static final Color FIELD_EDGE = new Color(214, 170, 70);
+    private static final Color ERROR_COLOR = new Color(160, 40, 36);
+    private static final int BOX_WIDTH = 540;
+    private static final int BOX_HEIGHT = 290;
+
+    private final transient SketchAssets assets = new SketchAssets(new ImageLoader());
 
     private final transient UserService userService;
     private final transient Consumer<User> onEntered;
@@ -73,39 +82,40 @@ public class NicknamePopup extends JPanel {
         super.paintComponent(g);
     }
 
-    private JPanel createBox() {
-        JPanel box = new JPanel();
+    private StonePanel createBox() {
+        StonePanel box = new StonePanel(assets);
+        box.setName("nicknameBox");
         box.setLayout(new BoxLayout(box, BoxLayout.Y_AXIS));
-        box.setBackground(BACKGROUND);
-        box.setBorder(BorderFactory.createCompoundBorder(
-                new LineBorder(BORDER_COLOR, 2, true),
-                new EmptyBorder(28, 36, 24, 36)));
+        box.setBorder(new EmptyBorder(26, 44, 24, 44));
 
         JLabel titleLabel = new JLabel("닉네임을 입력하세요");
-        titleLabel.setFont(new Font("SansSerif", Font.BOLD, 22));
-        titleLabel.setForeground(Color.WHITE);
+        titleLabel.setFont(GameFonts.hand(40f));
+        titleLabel.setForeground(INK);
 
         JLabel ruleLabel = new JLabel("1~12자의 한글, 영문, 숫자");
-        ruleLabel.setFont(new Font("SansSerif", Font.PLAIN, 13));
-        ruleLabel.setForeground(new Color(180, 180, 195));
+        ruleLabel.setFont(GameFonts.text(Font.PLAIN, 14));
+        ruleLabel.setForeground(INK_MUTED);
 
-        nicknameField.setFont(new Font("SansSerif", Font.PLAIN, 18));
+        nicknameField.setFont(GameFonts.text(Font.PLAIN, 20));
+        nicknameField.setForeground(FIELD_TEXT);
+        nicknameField.setBackground(FIELD_BG);
+        nicknameField.setCaretColor(FIELD_EDGE);
         nicknameField.setHorizontalAlignment(JTextField.CENTER);
         nicknameField.setBorder(BorderFactory.createCompoundBorder(
-                new LineBorder(BORDER_COLOR, 1, true),
+                new LineBorder(FIELD_EDGE, 2),
                 new EmptyBorder(6, 10, 6, 10)));
-        nicknameField.setMaximumSize(new Dimension(320, 40));
+        nicknameField.setMaximumSize(new Dimension(360, 46));
         nicknameField.addActionListener(e -> submit()); // Enter 키
 
-        messageLabel.setFont(new Font("SansSerif", Font.PLAIN, 13));
+        messageLabel.setFont(GameFonts.text(Font.BOLD, 14));
         messageLabel.setForeground(ERROR_COLOR);
 
-        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 12, 0));
+        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 16, 0));
         buttonPanel.setOpaque(false);
-        GameButton exitButton = new GameButton("종료", () -> System.exit(0));
-        GameButton confirmButton = new GameButton("확인", this::submit);
-        exitButton.setPreferredSize(new Dimension(120, 40));
-        confirmButton.setPreferredSize(new Dimension(120, 40));
+        StoneButton exitButton = new StoneButton(assets, "종료", () -> System.exit(0));
+        StoneButton confirmButton = new StoneButton(assets, "확인", this::submit);
+        exitButton.setPreferredSize(new Dimension(170, 54));
+        confirmButton.setPreferredSize(new Dimension(170, 54));
         buttonPanel.add(exitButton);
         buttonPanel.add(confirmButton);
 
@@ -114,17 +124,17 @@ public class NicknamePopup extends JPanel {
         }
 
         box.add(titleLabel);
-        box.add(Box.createVerticalStrut(8));
+        box.add(Box.createVerticalStrut(4));
         box.add(ruleLabel);
-        box.add(Box.createVerticalStrut(18));
+        box.add(Box.createVerticalStrut(16));
         box.add(nicknameField);
         box.add(Box.createVerticalStrut(8));
         box.add(messageLabel);
-        box.add(Box.createVerticalStrut(14));
+        box.add(Box.createVerticalStrut(12));
         box.add(buttonPanel);
 
-        // 오류 문구 길이에 따라 상자가 늘었다 줄었다 하지 않게 너비를 고정한다
-        box.setPreferredSize(new Dimension(BOX_WIDTH, box.getPreferredSize().height));
+        // 오류 문구 길이에 따라 상자가 늘었다 줄었다 하지 않게 크기를 고정한다
+        box.setPreferredSize(new Dimension(BOX_WIDTH, BOX_HEIGHT));
         return box;
     }
 
