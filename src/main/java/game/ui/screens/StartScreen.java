@@ -5,6 +5,7 @@ import game.common.ScreenType;
 import game.ui.BaseScreen;
 import game.ui.ImageLoader;
 import game.ui.ScreenManager;
+import game.ui.components.ControlsDialog;
 import game.ui.components.SketchAssets;
 import game.ui.components.SketchImage;
 import game.ui.components.SketchLayout;
@@ -80,6 +81,10 @@ public class StartScreen extends BaseScreen {
             menuButtons.add(button);
             stage.add(button, SketchLayout.left(MENU_X, MENU_Y0 + i * MENU_STEP, MENU_W, MENU_H));
         }
+        // 조작 방법: 기본 메뉴 4개 아래의 작은 보조 버튼 (메뉴 구성·순서는 그대로)
+        StoneButton controls = new StoneButton(assets, "조작 방법", () -> ControlsDialog.show(panel));
+        controls.setName("controlsButton");
+        stage.add(controls, SketchLayout.left(MENU_X + 60, MENU_Y0 + 4 * MENU_STEP - 6, MENU_W - 120, 52));
         SketchImage logo = new SketchImage(assets, SketchAssets.LOGO, 0.5f, 0.5f);
         logo.setName("logo");
         stage.add(logo, LOGO);
