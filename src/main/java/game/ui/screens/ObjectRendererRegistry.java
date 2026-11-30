@@ -101,9 +101,15 @@ final class ObjectRendererRegistry {
     }
 
     private static void registerArt(ObjectRendererRegistry registry, StageArt art) {
-        registry.register(ObjectType.MONSTER, (g2, obj, state, camera, nearby) -> art.drawGolem(g2,
-                camera.worldToScreenX(obj.getEffectiveX(state)), camera.worldToScreenY(obj.getEffectiveY(state)),
-                camera.toPixels(obj.getWidth()), camera.toPixels(obj.getHeight())));
+        registry.register(ObjectType.MONSTER, (g2, obj, state, camera, nearby) -> {
+            int px = camera.worldToScreenX(obj.getEffectiveX(state));
+            int py = camera.worldToScreenY(obj.getEffectiveY(state));
+            int pw = camera.toPixels(obj.getWidth());
+            art.drawGolem(g2, px, py, pw, camera.toPixels(obj.getHeight()));
+            if (nearby) { // main의 몬스터 렌더링과 같은 접근 안내
+                drawPrompt(g2, obj.getInteractPrompt(), px + pw / 2, py - 6);
+            }
+        });
         Renderer chest = (g2, obj, state, camera, nearby) -> {
             int px = camera.worldToScreenX(obj.getEffectiveX(state));
             int py = camera.worldToScreenY(obj.getEffectiveY(state));
