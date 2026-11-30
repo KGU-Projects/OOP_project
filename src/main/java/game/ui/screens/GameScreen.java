@@ -9,35 +9,35 @@ import game.model.quiz.Quiz;
 import game.service.GameService;
 import game.ui.BaseScreen;
 import game.ui.Camera;
+import game.ui.GameFonts;
 import game.ui.ImageLoader;
 import game.ui.components.MiniMap;
+import game.ui.components.SketchAssets;
+import game.ui.components.SketchButton;
+import game.ui.components.SketchLabel;
+import game.ui.components.SketchLayout;
+import game.ui.components.StoneSkin;
+import game.ui.components.StageBackdrop;
+import game.ui.components.StageHudBar;
 import game.ui.ScreenManager;
-import game.ui.components.GameButton;
 
 import javax.swing.AbstractAction;
 import javax.swing.ActionMap;
 import javax.swing.InputMap;
 import javax.swing.JComponent;
-import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
-import javax.swing.border.EmptyBorder;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
-import java.awt.Font;
-import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
-import java.awt.GridLayout;
-import java.awt.RenderingHints;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -52,17 +52,18 @@ public class GameScreen extends BaseScreen {
     private static final int STAGE_CLEAR_DELAY_MS = 1200;
     private static final int ALL_CLEAR_DELAY_MS = 5000;
     private static final int PAUSE_DRAWER_WIDTH = 340;
-    private static final String BUTTON_BG_TEXTURE = "text-bg.png";
     private static final Color BG = Color.BLACK;
     private static final Color FG = Color.WHITE;
 
     private final GameService gameService;
     private final ImageLoader imageLoader;
     private final PlayerAnimator playerAnimator;
+    private final StageArt stageArt;
 
     private final Camera camera;
     private final MapCanvas canvas;
     private final MiniMap miniMap;
+    private final StageHudBar hudBar;
     private final Timer gameLoop;
 
     private final PauseOverlayPanel pauseOverlay;
@@ -74,6 +75,8 @@ public class GameScreen extends BaseScreen {
 
     private String statusText = "";
     private double statusTimer = 0.0;
+    /** 지금 표시 중인 안내가 "STAGE n - 주제" 진입 안내인지 (석판 모양으로 그린다) */
+    private boolean statusIsIntro = false;
 
     public GameScreen(ScreenManager screenManager, GameService gameService) {
         this(screenManager, gameService, new ImageLoader());
@@ -85,10 +88,12 @@ public class GameScreen extends BaseScreen {
         this.imageLoader = (imageLoader != null) ? imageLoader : new ImageLoader();
         this.playerAnimator = new PlayerAnimator(this.imageLoader);
 
+        this.stageArt = new StageArt(this.imageLoader);
+
         this.camera = new Camera(VIEWPORT_COLS, VIEWPORT_ROWS);
         this.canvas = new MapCanvas(
                 camera,
-                ObjectRendererRegistry.createTexturedDefault(this.imageLoader),
+                ObjectRendererRegistry.createTexturedDefault(this.imageLoader, stageArt),
                 this::currentState,
                 this::findNearbyInteractable,
                 this::currentStatusText,
@@ -97,10 +102,24 @@ public class GameScreen extends BaseScreen {
 
         this.miniMap = new MiniMap(gameService::getAllStages);
         canvas.setMiniMap(miniMap);
+        SketchAssets sketchAssets = new SketchAssets(this.imageLoader);
+        miniMap.setSkin(new StoneSkin(sketchAssets));
+        canvas.setStageArt(stageArt);
+        canvas.setIntroNotice(new StoneSkin(sketchAssets), () -> statusIsIntro && statusTimer > 0.0);
 
-        this.pauseOverlay = createPauseOverlay();
+        this.pauseOverlay = createPauseOverlay(sketchAssets);
 
-        LayeredGameContainer layeredRoot = new LayeredGameContainer(canvas, pauseOverlay);
+        // 상단 바는 맵 캔버스 위쪽의 별도 영역이다: 맵 좌표·카메라·충돌에는 영향이 없고, 캔버스가 남은 영역에 맞춰 그린다.
+        StageBackdrop backdrop = new StageBackdrop(this.imageLoader);
+        canvas.setStageBackdrop(backdrop);
+        this.hudBar = new StageHudBar(new SketchAssets(this.imageLoader), backdrop, this::onHudEscape);
+        JPanel gameBase = new JPanel(new BorderLayout());
+        gameBase.setOpaque(true);
+        gameBase.setBackground(BG);
+        gameBase.add(hudBar, BorderLayout.NORTH);
+        gameBase.add(canvas, BorderLayout.CENTER);
+
+        LayeredGameContainer layeredRoot = new LayeredGameContainer(gameBase, pauseOverlay);
         panel.add(layeredRoot, BorderLayout.CENTER);
         setupKeyBindings();
 
@@ -113,6 +132,7 @@ public class GameScreen extends BaseScreen {
         GameState state = currentState();
         if (state != null) {
             state.getPlayer().clearInputs();
+            hudBar.update(state);
             if (state != lastObservedState) {
                 lastObservedState = state;
                 stageClearTransitionScheduled = false;
@@ -130,7 +150,7 @@ public class GameScreen extends BaseScreen {
                     return;
                 }
             }
-            showStatus("STAGE " + state.getStage().getNumber() + " - " + state.getStage().getTitle(), 2.0);
+            showStageIntro("STAGE " + state.getStage().getNumber() + " - " + state.getStage().getTitle(), 2.0);
         }
         if (!gameLoop.isRunning()) {
             gameLoop.start();
@@ -176,61 +196,21 @@ public class GameScreen extends BaseScreen {
     private void showStatus(String text, double durationSec) {
         this.statusText = text;
         this.statusTimer = durationSec;
+        this.statusIsIntro = false;
     }
 
-    private PauseOverlayPanel createPauseOverlay() {
+    /** 스테이지 진입 안내(같은 표시 시간·같은 조건, 모양만 석판). */
+    private void showStageIntro(String text, double durationSec) {
+        showStatus(text, durationSec);
+        this.statusIsIntro = true;
+    }
+
+    private PauseOverlayPanel createPauseOverlay(SketchAssets assets) {
         PauseOverlayPanel overlay = new PauseOverlayPanel();
         overlay.setVisible(false);
-
-        BufferedImage buttonBg = imageLoader.get(BUTTON_BG_TEXTURE).orElse(null);
-
-        TexturedPanel leftDrawer = new TexturedPanel(buttonBg, 175, new BorderLayout(0, 18));
-        leftDrawer.setPreferredSize(new Dimension(PAUSE_DRAWER_WIDTH, 0));
-        leftDrawer.setBorder(new EmptyBorder(36, 28, 32, 28));
-
-        JPanel headerPanel = new JPanel(new BorderLayout());
-        headerPanel.setOpaque(false);
-        headerPanel.setBorder(new EmptyBorder(0, 0, 12, 0));
-
-        JLabel titleLabel = new JLabel("정지");
-        titleLabel.setFont(new Font(Font.MONOSPACED, Font.BOLD, 30));
-        titleLabel.setForeground(FG);
-        headerPanel.add(titleLabel, BorderLayout.CENTER);
-        leftDrawer.add(headerPanel, BorderLayout.NORTH);
-
-        JPanel buttonWrapper = new JPanel(new BorderLayout());
-        buttonWrapper.setOpaque(false);
-
-        JPanel buttonStack = new JPanel(new GridLayout(3, 1, 0, 14));
-        buttonStack.setOpaque(false);
-        buttonStack.add(createPauseButton("계속하기", () -> setPaused(false), buttonBg));
-        buttonStack.add(createPauseButton("불러오기", this::openLoadFromPause, buttonBg));
-        buttonStack.add(createPauseButton("나가기", this::exitToTitle, buttonBg));
-
-        buttonWrapper.add(buttonStack, BorderLayout.NORTH);
-        leftDrawer.add(buttonWrapper, BorderLayout.CENTER);
-
-        JLabel hintLabel = new JLabel("[ESC] 계속하기");
-        hintLabel.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
-        hintLabel.setForeground(FG);
-        leftDrawer.add(hintLabel, BorderLayout.SOUTH);
-
-        overlay.add(leftDrawer, BorderLayout.WEST);
+        overlay.add(new PauseDrawer(assets, new StoneSkin(assets).tiled(true),
+                () -> setPaused(false), this::openLoadFromPause, this::exitToTitle), BorderLayout.WEST);
         return overlay;
-    }
-
-    private GameButton createPauseButton(String label, Runnable action, BufferedImage texture) {
-        TexturedPauseButton btn = new TexturedPauseButton(label, action, texture);
-        btn.setPreferredSize(new Dimension(PAUSE_DRAWER_WIDTH - 56, 48));
-        btn.setMaximumSize(new Dimension(Integer.MAX_VALUE, 48));
-        btn.setAlignmentX(Component.LEFT_ALIGNMENT);
-        btn.setFont(new Font(Font.MONOSPACED, Font.BOLD, 14));
-        btn.setBackground(BG);
-        btn.setForeground(FG);
-        btn.setRolloverEnabled(false);
-        btn.setFocusPainted(false);
-        btn.setBorder(new EmptyBorder(5, 14, 5, 14));
-        return btn;
     }
 
     private void openLoadFromPause() {
@@ -299,6 +279,7 @@ public class GameScreen extends BaseScreen {
             clearDelay.start();
         }
 
+        hudBar.update(state);
         camera.follow(state.getPlayer(), state.getStage());
         canvas.repaint();
     }
@@ -509,6 +490,14 @@ public class GameScreen extends BaseScreen {
         }
     }
 
+    /** 상단 바의 ESC 버튼: 키보드 ESC와 같은 동작이고, 끝나면 맵에 키보드 포커스를 돌려 준다. */
+    private void onHudEscape() {
+        handleEscape();
+        if (!paused) {
+            SwingUtilities.invokeLater(canvas::requestFocusInWindow);
+        }
+    }
+
     private void handleEscape() {
         if (miniMap.isOverviewVisible()) {
             miniMap.closeOverview();
@@ -565,87 +554,88 @@ public class GameScreen extends BaseScreen {
         }
     }
 
-    private static final class TexturedPanel extends JPanel {
+    /**
+     * 일시정지 왼쪽 메뉴: 손그림 석판 위에 제목, 같은 크기의 버튼 3개, 아래쪽 안내 문구. 기존 위치·구성·동작은 그대로이고,
+     * 공통 손그림 부품(SketchButton·SketchLabel·손글씨 글꼴)을 쓴다. 크기는 창 크기에 비례한다.
+     */
+    private static final class PauseDrawer extends JPanel {
         private static final long serialVersionUID = 1L;
-        private final BufferedImage texture;
-        private final int overlayAlpha;
+        private static final Color INK = new Color(20, 20, 20);
 
-        private TexturedPanel(BufferedImage texture, int overlayAlpha, BorderLayout layout) {
-            super(layout);
-            this.texture = texture;
-            this.overlayAlpha = overlayAlpha;
-            setOpaque(true);
-            setBackground(BG);
+        private final transient StoneSkin skin;
+        private final SketchLabel title = new SketchLabel("일시정지", INK);
+        private final SketchLabel hint = new SketchLabel("[ESC] 계속하기", INK);
+        private final SketchButton[] buttons;
+
+        private PauseDrawer(SketchAssets assets, StoneSkin skin, Runnable resume, Runnable load, Runnable exit) {
+            super(null);
+            this.skin = skin;
+            setOpaque(false);
+            setName("pauseDrawer");
+            title.setName("pauseTitle");
+            hint.setName("pauseHint");
+            title.setCentered(true);
+            hint.setCentered(true);
+            buttons = new SketchButton[] {
+                    new SketchButton(assets, SketchAssets.BUTTON_WIDE, "계속하기", resume),
+                    new SketchButton(assets, SketchAssets.BUTTON_WIDE, "불러오기", load),
+                    new SketchButton(assets, SketchAssets.BUTTON_WIDE, "나가기", exit),
+            };
+            String[] names = {"pauseResume", "pauseLoad", "pauseExit"};
+            for (int i = 0; i < buttons.length; i++) {
+                buttons[i].setName(names[i]);
+                add(buttons[i]);
+            }
+            add(title);
+            add(hint);
+        }
+
+        private double scale() {
+            Component parent = getParent();
+            if (parent != null && parent.getWidth() > 0 && parent.getHeight() > 0) {
+                return SketchLayout.scaleFor(parent.getWidth(), parent.getHeight());
+            }
+            return 1.0;
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            return new Dimension((int) Math.round(PAUSE_DRAWER_WIDTH * scale()), 0);
+        }
+
+        @Override
+        public void doLayout() {
+            double s = scale();
+            int w = getWidth();
+            int h = getHeight();
+            int padX = (int) Math.round(30 * s);
+            int bw = w - padX * 2;
+            int bh = (int) Math.round(66 * s);
+            int gap = (int) Math.round(18 * s);
+            int top = (int) Math.round(40 * s);
+            int titleH = (int) Math.round(64 * s);
+            title.setFont(GameFonts.hand((float) (42 * s)));
+            title.setBounds(padX, top, bw, titleH);
+            int y = top + titleH + (int) Math.round(22 * s);
+            for (SketchButton b : buttons) {
+                b.setFont(GameFonts.label((float) (24 * s)));
+                b.setBounds(padX, y, bw, bh);
+                y += bh + gap;
+            }
+            int hintH = (int) Math.round(34 * s);
+            hint.setFont(GameFonts.hand((float) (22 * s)));
+            hint.setBounds(padX, h - (int) Math.round(30 * s) - hintH, bw, hintH);
         }
 
         @Override
         protected void paintComponent(Graphics g) {
-            super.paintComponent(g);
-            if (texture != null) {
-                Graphics2D g2 = (Graphics2D) g.create();
-                g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-                g2.drawImage(texture, 0, 0, getWidth(), getHeight(), this);
-                g2.setColor(new Color(0, 0, 0, overlayAlpha));
-                g2.fillRect(0, 0, getWidth(), getHeight());
-                g2.dispose();
-            }
-        }
-    }
-
-    private static final class TexturedPauseButton extends GameButton {
-        private static final long serialVersionUID = 1L;
-        private final BufferedImage texture;
-        private boolean hovered = false;
-
-        private TexturedPauseButton(String text, Runnable action, BufferedImage texture) {
-            super(text, action);
-            this.texture = texture;
-            addMouseListener(new MouseAdapter() {
-                @Override
-                public void mouseEntered(MouseEvent e) {
-                    if (isEnabled()) {
-                        hovered = true;
-                        setBackground(FG);
-                        setForeground(BG);
-                        repaint();
-                    }
-                }
-
-                @Override
-                public void mouseExited(MouseEvent e) {
-                    hovered = false;
-                    setBackground(BG);
-                    setForeground(FG);
-                    repaint();
-                }
-            });
-        }
-
-        @Override
-        protected void paintComponent(Graphics g) {
-            if (texture == null) {
-                super.paintComponent(g);
-                return;
-            }
             Graphics2D g2 = (Graphics2D) g.create();
-            g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-            g2.drawImage(texture, 0, 0, getWidth(), getHeight(), this);
-            if (hovered) {
-                g2.setColor(new Color(255, 255, 255, 110));
-                g2.fillRect(0, 0, getWidth(), getHeight());
-            } else {
-                g2.setColor(new Color(0, 0, 0, 120));
+            if (!skin.paint(g2, 0, 0, getWidth(), getHeight(), Math.max(2, (int) Math.round(6 * scale())))) {
+                g2.setColor(new Color(176, 170, 162));
                 g2.fillRect(0, 0, getWidth(), getHeight());
             }
-
-            g2.setFont(getFont());
-            g2.setColor(hovered ? BG : FG);
-            FontMetrics fm = g2.getFontMetrics();
-            String text = getText();
-            int textX = (getWidth() - fm.stringWidth(text)) / 2;
-            int textY = (getHeight() - fm.getHeight()) / 2 + fm.getAscent();
-            g2.drawString(text, textX, textY);
             g2.dispose();
+            super.paintComponent(g);
         }
     }
 }

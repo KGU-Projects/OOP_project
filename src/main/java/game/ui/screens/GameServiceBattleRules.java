@@ -184,6 +184,16 @@ public final class GameServiceBattleRules<R> implements QuizBattleController.Bat
         return this;
     }
 
+    /** 지금 가진 회복 아이템(HEALTH_POTION) 개수. 게임 상태를 조회만 하며, 확인 중 예외가 나면 알 수 없음(-1)으로 본다. */
+    @Override
+    public int recoveryItemCount() {
+        try {
+            return state.get().getItemCount(game.model.ItemType.HEALTH_POTION);
+        } catch (RuntimeException e) {
+            return -1;
+        }
+    }
+
     /** 회복 아이템(HEALTH_POTION)이 있고 사용 연동도 연결되어 있는지. 확인 중 예외가 나면 없는 것으로 본다. */
     @Override
     public boolean hasRecoveryItem() {

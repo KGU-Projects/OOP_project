@@ -14,10 +14,10 @@ import java.util.Map;
 final class PlayerAnimator {
 
     enum Frame {
-        IDLE("ms_idle.png"),
-        RUN_1("ms_walk1.png"),
-        RUN_2("ms_walk2.png"),
-        JUMP("ms_jump.png");
+        IDLE("player/player-idle.png"),
+        RUN_1("player/player-run-1.png"),
+        RUN_2("player/player-run-2.png"),
+        JUMP("player/player-jump.png");
 
         final String fileName;
 

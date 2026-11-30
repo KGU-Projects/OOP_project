@@ -7,6 +7,7 @@ import game.ui.BaseScreen;
 import game.ui.GameFonts;
 import game.ui.ImageLoader;
 import game.ui.ScreenManager;
+import game.ui.components.CardFill;
 import game.ui.components.SketchAssets;
 import game.ui.components.SketchButton;
 import game.ui.components.SketchHearts;
@@ -17,6 +18,8 @@ import game.ui.components.SketchLayout.Spec;
 import game.ui.components.SketchRichText;
 import game.ui.components.SketchScrollBarUI;
 import game.ui.components.SketchText;
+import game.ui.components.StageBackgrounds;
+import game.ui.components.StonePanel;
 import game.ui.components.SpriteArt;
 
 import javax.swing.AbstractAction;
@@ -242,9 +245,23 @@ public class QuizScreen extends BaseScreen {
     // 같은 배율로 옮기고 화면 전체를 창 가운데에 놓는다 (문제 틀은 항상 가로 정중앙).
     // 이미지 크기는 원본(투명 여백 제외)의 0.5배라서 틀·버튼·입력창의 손그림 선 굵기가 서로 같다.
     // ---------------------------------------------------------------------
-    private static final Spec LOGO = SketchLayout.center(28, 26, 200, 52);
-    private static final Spec STAGE_FRAME = SketchLayout.center(244, 26, 148, 52);
-    private static final Spec STAGE_TEXT = SketchLayout.center(254, 31, 128, 42);
+    /** 상단 왼쪽 석판 안에 CODE ESCAPE 로고와 STAGE 틀이 나란히 놓인다 (로고는 비율을 지키고 칸 안 세로 중앙) */
+    private static final Spec TOP_SLAB = SketchLayout.center(20, 14, 424, 72);
+    private static final Spec LOGO = SketchLayout.center(38, 28, 228, 44);
+    private static final Spec STAGE_FRAME = SketchLayout.center(282, 25, 142, 50);
+    /** STAGE 글자 칸은 틀과 중심이 같다(좌우·상하 여백 같음): 글자는 이 칸의 정중앙에 그려진다 */
+    private static final Spec STAGE_TEXT = SketchLayout.center(294, 32, 118, 36);
+    /**
+     * 스테이지 배경(어두운 벽돌)을 깔 때만 나타나는 바탕: HP·이름·TIME·ESC 글자 뒤의 석판. (문제 틀 안은 CardFill이 채운다.)
+     * 종이색 배경에서는 보이지 않아 기존 모습 그대로다.
+     */
+    private static final Spec PLAYER_SLAB = SketchLayout.center(36, 178, 288, 106);
+    private static final Spec MONSTER_SLAB = SketchLayout.center(956, 178, 288, 106);
+    /** 몬스터를 처치했을 때 몬스터 그림의 불투명도 / 플레이어 HP 0일 때 주인공 그림의 채도 저감 비율 */
+    private static final double DEFEATED_MONSTER_OPACITY = 0.35;
+    private static final double DEFEATED_PLAYER_DESATURATE = 0.85;
+    private static final Spec TIME_SLAB = SketchLayout.center(546, 72, 188, 60);
+    private static final Spec ESC_SLAB = SketchLayout.center(1172, 12, 96, 98);
     private static final Spec EXIT_BUTTON = SketchLayout.center(1196, 22, 48, 48);
     private static final Spec ESC_TEXT = SketchLayout.center(1176, 70, 88, 38);
     private static final Spec TIME_TEXT = SketchLayout.center(440, 78, 400, 54);
@@ -389,7 +406,7 @@ public class QuizScreen extends BaseScreen {
     private static final String ASSET_ROOT = SketchAssets.ROOT;
     /** 기본으로 읽는 캐릭터 이미지(resources 기준). 파일이 없으면 임시 표시가 나온다. */
     /** 퀴즈 화면에서만 쓰는 채색본(원본 player.png의 선은 그대로, 색만 입힌 별도 파일). 원본 파일은 수정하지 않는다. */
-    public static final String PLAYER_IMAGE_FILE = ASSET_ROOT + "player_color.png";
+    public static final String PLAYER_IMAGE_FILE = SketchAssets.HERO_PORTRAIT;
     public static final String MONSTER_IMAGE_FILE = MonsterType.GHOST.imageFile();
 
     private static final int TIMER_TICK_MS = 50;
@@ -453,6 +470,11 @@ public class QuizScreen extends BaseScreen {
     private final SketchLayout layout = new SketchLayout();
     private final Stage stage = new Stage();
     private String backgroundFile;
+    /** 지금 배경이 스테이지 번호로 정해진 것인지 */
+    private boolean stageBackgroundApplied;
+    private final List<Component> backdropSupport = new ArrayList<>();
+    /** 상단 TIME 석판 (타이머 영역을 숨길 때 석판도 함께 숨기려고 보관한다) */
+    private Component timeSlab;
     private double appliedScale = -1;
 
     // 상단
@@ -578,6 +600,7 @@ public class QuizScreen extends BaseScreen {
         add(textScroll, "bodyScroll", SketchLayout.center(CX, CY0, CW, 200));
 
         add(pauseButton, "pauseButton", EXIT_BUTTON);
+        stageLabel.setInkCentered(true); // STAGE n을 틀 안 가로·세로 정중앙에 (글자 획의 실제 경계 기준)
         add(stageLabel, "stageLabel", STAGE_TEXT);
         add(timerLabel, "timerLabel", TIME_TEXT);
         add(escLabel, "escLabel", ESC_TEXT);
@@ -591,9 +614,17 @@ public class QuizScreen extends BaseScreen {
         // 아래쪽에 놓이는 것들(틀·선·그림)
         add(inputFrame, "inputFrame", SketchLayout.center(CX, 540, CW, INPUT_H));
         add(new SketchImage(assets, SketchAssets.QUIZ_FRAME, 0.5f, 0.5f), "quizFrame", QUIZ_FRAME);
+        addBackdropSupport(new CardFill(assets, SketchAssets.QUIZ_FRAME, PAPER), "quizCardFill", QUIZ_FRAME);
         add(timerLine, "timerLine", TIMER_LINE);
         add(new SketchImage(assets, SketchAssets.STAGE_FRAME, 0.5f, 0.5f), "stageFrame", STAGE_FRAME);
         add(new SketchImage(assets, SketchAssets.LOGO, 0f, 0.5f), "logo", LOGO);
+        add(new StonePanel(assets), "topSlab", TOP_SLAB);
+        // 스테이지 배경 위에서 글자가 읽히도록: 석판 4개(HP·이름 2, TIME, ESC)와 문제 틀 안쪽 채우기. 배경이 있을 때만 보인다.
+        addBackdropSupport(new StonePanel(assets), "playerSlab", PLAYER_SLAB);
+        addBackdropSupport(new StonePanel(assets), "monsterSlab", MONSTER_SLAB);
+        timeSlab = new StonePanel(assets);
+        addBackdropSupport(timeSlab, "timeSlab", TIME_SLAB);
+        addBackdropSupport(new StonePanel(assets), "escSlab", ESC_SLAB);
         add(playerView, "playerView", PLAYER_IMAGE);
         add(monsterView, "monsterView", monsterSpec(monsterType));
 
@@ -604,6 +635,13 @@ public class QuizScreen extends BaseScreen {
         inputField.setCaretColor(INK);
         inputField.addActionListener(e -> submitInput()); // Enter로 제출
         inputField.setFocusTraversalKeysEnabled(false);
+    }
+
+    /** 스테이지 배경이 있을 때만 보이는 바탕 요소를 붙인다 (처음에는 숨김). */
+    private void addBackdropSupport(Component c, String name, Spec spec) {
+        c.setVisible(stageBackgroundApplied);
+        backdropSupport.add(c);
+        add(c, name, spec);
     }
 
     private void add(Component c, String name, Spec spec) {
@@ -653,6 +691,29 @@ public class QuizScreen extends BaseScreen {
         if (currentQuiz != null) {
             stageLabel.setText("STAGE " + (stageNumberOverride > 0 ? stageNumberOverride : currentQuiz.getStageNo()));
         }
+        applyStageBackground(stageNumberOverride);
+    }
+
+    /**
+     * 실제 플레이 중인 스테이지 번호에 맞는 공통 배경(맵 화면과 같은 파일)으로 바꾼다.
+     * 문제 데이터의 stageNo로는 정하지 않는다. 번호를 모르거나(0 이하) 지원하지 않는 번호면, 이 메서드가 깔았던 배경만 걷어 내고
+     * 기존 배경(직접 setBackgroundImage로 정한 것 또는 종이색)으로 돌아간다.
+     */
+    private void applyStageBackground(int stageNo) {
+        String file = StageBackgrounds.fileFor(stageNo);
+        if (file != null) {
+            if (!file.equals(backgroundFile)) {
+                setBackgroundImage(file);
+            }
+            stageBackgroundApplied = true;
+        } else if (stageBackgroundApplied) {
+            stageBackgroundApplied = false;
+            setBackgroundImage(null);
+        }
+        for (Component c : backdropSupport) {
+            c.setVisible(stageBackgroundApplied);
+        }
+        syncTimerUi(); // TIME 석판은 타이머 영역을 숨기는 상태에서는 배경이 있어도 숨겨 둔다
     }
 
     public MonsterType getMonsterType() {
@@ -737,6 +798,7 @@ public class QuizScreen extends BaseScreen {
         lastMonsterHp = monsterMaxHp > 0 ? monsterHp : -1;
         playerHearts.setHp(playerHp, playerMaxHp);
         monsterHearts.setHp(monsterHp, monsterMaxHp);
+        syncEndFx();
     }
 
     /**
@@ -1218,42 +1280,54 @@ public class QuizScreen extends BaseScreen {
         popupSecondary.setVisible(popupOn && popupButtonCount >= 2);
         popupTertiary.setVisible(popupOn && popupButtonCount >= 3);
         syncTimerUi();
+        syncEndFx();
         stage.repaint();
     }
 
     /**
-     * 상단 타이머 표시를 상태에 맞춘다.
-     * 풀이 중: TIME n + 남은 시간 위치의 불꽃. 일시정지: PAUSED + 흐린 불꽃(멈춤). HP 경고 팝업이 풀이 중 떠 있으면 시간이 멈춘
-     * 채로 흐린 불꽃. 결과·전투 종료·GAME OVER: TIME — 와 함께 불꽃을 숨긴다.
+     * 상단 타이머 표시를 상태에 맞춘다 (표시만 바꾸며 시간 계산·시작·정지·재개는 건드리지 않는다).
+     * 풀이 중: TIME n + 남은 시간 위치의 불꽃. 일시정지 / HP 경고 팝업: PAUSED (불꽃은 풀이 중이던 위치에 흐리게 멈춤).
+     * 정답·오답·시간 초과 해설, 몬스터 처치(전투 종료), GAME OVER, 문제 대기: 타이머 영역(석판·선·불꽃·문구)을 모두 숨긴다.
+     * 판정을 기다리는 짧은 순간은 방금까지의 모습 그대로 멈춰 있다.
      */
+    /** 몬스터 처치 시 몬스터를 반투명하게, 플레이어 HP 0이면 주인공 채도를 낮춘다. 판정 연출 중에는 기존 피격 연출을 그대로 보인다. */
+    private void syncEndFx() {
+        boolean judging = phase == Phase.WAITING_RESULT;
+        boolean monsterDown = lastMonsterHp == 0 && !judging;
+        boolean playerDown = lastPlayerHp == 0 && !judging;
+        monsterView.setEndFx(monsterDown ? DEFEATED_MONSTER_OPACITY : 1.0, 0.0);
+        playerView.setEndFx(1.0, playerDown ? DEFEATED_PLAYER_DESATURATE : 0.0);
+    }
+
     private void syncTimerUi() {
         boolean gameOver = popup == PopupType.GAME_OVER;
-        timerLabel.setVisible(!gameOver);
-        timerLine.setVisible(!gameOver);
-        if (gameOver) {
+        boolean pausedPopup = popup == PopupType.PAUSE || popup == PopupType.LOW_HP;
+        boolean hidden = gameOver
+                || (!pausedPopup && (phase == Phase.READY || phase == Phase.SHOWING_RESULT || phase == Phase.FINISHED));
+        timerLabel.setVisible(!hidden);
+        timerLine.setVisible(!hidden);
+        if (timeSlab != null) {
+            timeSlab.setVisible(!hidden && stageBackgroundApplied);
+        }
+        if (hidden) {
             timerLabel.setText(" ");
             fire.setVisible(false);
-        } else if (popup == PopupType.PAUSE) {
+            return;
+        }
+        if (pausedPopup) {
             timerLabel.setText("PAUSED");
             timerLabel.setForeground(INK);
-            fire.setVisible(phase == Phase.ANSWERING);
+            if (phase != Phase.ANSWERING) {
+                timerLine.set(0, false); // 결과 화면 위에 뜬 팝업: 남은 시간 표시는 없다
+            }
+            fire.setVisible(phase == Phase.ANSWERING && timeLimitSeconds != NO_TIME_LIMIT);
             fire.setAlpha(0.35f);
         } else if (phase == Phase.ANSWERING) {
             updateTimerDisplay(remainingMillis());
             fire.setVisible(timeLimitSeconds != NO_TIME_LIMIT);
-            fire.setAlpha(popup != null ? 0.35f : 1f);
-        } else if (phase == Phase.READY) {
-            timerLabel.setText(" ");
-            timerLine.set(0, false);
-            fire.setVisible(false);
-        } else {
-            timerLabel.setText("TIME —");
-            timerLabel.setForeground(INK);
-            if (phase != Phase.WAITING_RESULT) {
-                timerLine.set(0, false); // 결과·종료 화면: 남은 시간 표시는 없고 바탕 선만 보인다. 판정 중에는 멈춘 모습 그대로
-            }
-            fire.setVisible(false);
+            fire.setAlpha(1f);
         }
+        // WAITING_RESULT: 판정 중에는 방금까지의 문구·선·불꽃 그대로 둔다
     }
 
     private void setInputsEnabled(boolean enabled) {
@@ -2207,6 +2281,9 @@ public class QuizScreen extends BaseScreen {
         private double dx;
         private double flash;
         private double glow;
+        /** 전투 종료 효과: 불투명도(1=그대로)와 채도 저감 비율(0=그대로). 그릴 때만 적용하며 원본 이미지는 바뀌지 않는다. */
+        private double opacity = 1.0;
+        private double desaturate = 0.0;
 
         CharacterView(CharacterArt art) {
             this.art = art;
@@ -2222,6 +2299,22 @@ public class QuizScreen extends BaseScreen {
         void setPad(int pad) {
             this.pad = Math.max(0, pad);
             repaint();
+        }
+
+        void setEndFx(double opacity, double desaturate) {
+            if (this.opacity != opacity || this.desaturate != desaturate) {
+                this.opacity = opacity;
+                this.desaturate = desaturate;
+                repaint();
+            }
+        }
+
+        double getOpacity() {
+            return opacity;
+        }
+
+        double getDesaturate() {
+            return desaturate;
         }
 
         void setFx(double dx, double flash, double glow) {
@@ -2256,7 +2349,8 @@ public class QuizScreen extends BaseScreen {
                 return;
             }
             int inner = Math.max(1, w - 2 * pad);
-            if (flash <= 0.001 && glow <= 0.001) {
+            boolean endFx = opacity < 0.999 || desaturate > 0.001;
+            if (flash <= 0.001 && glow <= 0.001 && !endFx) {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
@@ -2271,14 +2365,45 @@ public class QuizScreen extends BaseScreen {
             bg.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             bg.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             art.paint(bg, pad, 0, inner, h);
+            if (desaturate > 0.001) {
+                desaturate(buf, desaturate);
+            }
             float alpha = (float) Math.min(0.6, Math.max(flash, glow * 0.7));
-            bg.setComposite(AlphaComposite.SrcAtop.derive(alpha));
-            bg.setColor(flash > 0.001 ? new Color(235, 40, 40) : new Color(60, 195, 95));
-            bg.fillRect(0, 0, w, h);
+            if (alpha > 0f) {
+                bg.setComposite(AlphaComposite.SrcAtop.derive(alpha));
+                bg.setColor(flash > 0.001 ? new Color(235, 40, 40) : new Color(60, 195, 95));
+                bg.fillRect(0, 0, w, h);
+            }
             bg.dispose();
             Graphics2D g2 = (Graphics2D) g.create();
+            if (opacity < 0.999) {
+                g2.setComposite(AlphaComposite.SrcOver.derive((float) Math.max(0.0, opacity)));
+            }
             g2.drawImage(buf, (int) Math.round(dx), 0, null);
             g2.dispose();
+        }
+    }
+
+    /** 투명하지 않은 픽셀의 채도를 amount(0~1)만큼 줄인다 (밝기 기준 회색 쪽으로). */
+    private static void desaturate(BufferedImage img, double amount) {
+        int w = img.getWidth();
+        int h = img.getHeight();
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int argb = img.getRGB(x, y);
+                int a = argb >>> 24;
+                if (a == 0) {
+                    continue;
+                }
+                int r = (argb >> 16) & 255;
+                int gr = (argb >> 8) & 255;
+                int b = argb & 255;
+                double gray = 0.299 * r + 0.587 * gr + 0.114 * b;
+                int nr = (int) Math.round(r + (gray - r) * amount);
+                int ng = (int) Math.round(gr + (gray - gr) * amount);
+                int nb = (int) Math.round(b + (gray - b) * amount);
+                img.setRGB(x, y, (a << 24) | (nr << 16) | (ng << 8) | nb);
+            }
         }
     }
 

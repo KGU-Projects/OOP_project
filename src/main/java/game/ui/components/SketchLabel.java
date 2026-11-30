@@ -4,6 +4,7 @@ import java.awt.Color;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.geom.Rectangle2D;
 import java.util.List;
 
 import javax.swing.JComponent;
@@ -19,6 +20,7 @@ public class SketchLabel extends JComponent {
     private String text;
     private boolean centered = true;
     private double minScale = 0.5;
+    private boolean inkCentered = false;
 
     public SketchLabel(String text, Color color) {
         this.text = text == null ? "" : text;
@@ -41,6 +43,12 @@ public class SketchLabel extends JComponent {
         repaint();
     }
 
+    /** true이면 한 줄 글자를 칸의 가로·세로 정중앙(글자 획의 실제 경계 기준)에 그린다. 기본은 false(기존 동작). */
+    public void setInkCentered(boolean inkCentered) {
+        this.inkCentered = inkCentered;
+        repaint();
+    }
+
     public void setMinScale(double minScale) {
         this.minScale = minScale;
     }
@@ -57,6 +65,15 @@ public class SketchLabel extends JComponent {
         g2.setFont(fit.font());
         g2.setColor(isEnabled() ? getForeground() : new Color(150, 148, 146));
         List<String> lines = fit.lines();
+        if (inkCentered && lines.size() == 1) {
+            // 글자가 실제로 차지하는 영역(획의 경계)의 정중앙에 놓는다. ascent/descent 기준 중앙은 대문자·숫자가 위로 쏠려 보인다.
+            Rectangle2D ink = fit.font().createGlyphVector(g2.getFontRenderContext(), lines.get(0)).getVisualBounds();
+            g2.drawString(lines.get(0),
+                    (float) (getWidth() / 2.0 - ink.getCenterX()),
+                    (float) (getHeight() / 2.0 - ink.getCenterY()));
+            g2.dispose();
+            return;
+        }
         int total = lines.size() * fit.lineHeight();
         int y = (getHeight() - total) / 2 + g2.getFontMetrics().getAscent();
         for (String line : lines) {

@@ -129,6 +129,14 @@ public final class QuizBattleController implements QuizScreen.QuizListener {
         }
 
         /**
+         * 플레이어가 가진 회복 아이템 개수 (HP 경고 팝업에 보여 주는 용도). 알 수 없으면 -1이며, 그러면 개수는 표시하지 않는다.
+         * 확인 중 예외가 나도 알 수 없는 것으로 본다. 개수는 조회만 하고 바꾸지 않는다.
+         */
+        default int recoveryItemCount() {
+            return -1;
+        }
+
+        /**
          * 회복 아이템을 한 개 사용한다: 플레이어 HP +1, 아이템 1개 소모를 이 메서드에서 처리한다 (HP는 규칙 쪽에서만 바꾼다).
          * 사용했으면 true. 화면은 이어서 {@link #hp()}를 다시 읽어 표시한다.
          * 기본 구현은 아무것도 하지 않고 false를 돌려준다.
@@ -265,7 +273,7 @@ public final class QuizBattleController implements QuizScreen.QuizListener {
         lowHpPopupOpen = false;
         awaitingJudgement = true;
         screen.resumeQuizAfterRevive(currentQuiz, questionCount, timeLimitSeconds);
-        refreshHp(); // HP 2 반영 (회복 효과)
+        refreshHp(); // 규칙이 회복시킨 HP 반영 (GameService는 최대 HP까지 회복)
         return true;
     }
 
@@ -483,8 +491,15 @@ public final class QuizBattleController implements QuizScreen.QuizListener {
             }
         }
         // 정답·오답 연출 중이면 팝업은 연출이 끝난 뒤에 뜨지만, 예약된 것으로 보고 같은 전투에서는 한 번만 띄운다
+        int itemCount;
+        try {
+            itemCount = rules.recoveryItemCount();
+        } catch (RuntimeException e) {
+            itemCount = -1;
+        }
+        String countLine = itemCount >= 0 ? "\n보유 회복 아이템: " + itemCount + "개" : "";
         boolean shown = screen.showLowHpWarning("체력이 " + hp.playerHp()
-                + " 남았습니다. 회복 아이템을 사용하면 HP가 1 회복됩니다.", true);
+                + " 남았습니다. 회복 아이템을 사용하면 HP가 1 회복됩니다." + countLine, true);
         if (shown) {
             lowHpWarned = true;
             lowHpPopupOpen = true;

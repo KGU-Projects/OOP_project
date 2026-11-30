@@ -44,6 +44,14 @@ final class ObjectRendererRegistry {
     }
 
     static ObjectRendererRegistry createTexturedDefault(ImageLoader loader) {
+        return createTexturedDefault(loader, null);
+    }
+
+    /**
+     * art가 있으면 몬스터(골렘)·상자·미믹(같은 외형)·출구·이동 발판을 StageArt의 실제 그림으로, 함정은 화면에 그리지 않는다.
+     * (임시 글자 M/S/D/A는 그리지 않는다. 함정 발동·상호작용 등 규칙은 모델이 하므로 그대로다.)
+     */
+    static ObjectRendererRegistry createTexturedDefault(ImageLoader loader, StageArt art) {
         ImageLoader imgLoader = (loader != null) ? loader : new ImageLoader();
         BufferedImage monsterTexture = imgLoader.get(MONSTER_TEXTURE).orElse(null);
         BufferedImage boxTexture = imgLoader.get(BOX_TEXTURE).orElse(null);
@@ -86,8 +94,45 @@ final class ObjectRendererRegistry {
         registry.register(ObjectType.BOSS,
                 (g2, obj, state, camera, nearby) -> renderBoss(g2, obj, state, camera, nearby, bossTexture,
                         caches.get(ObjectType.BOSS)));
+        if (art != null) {
+            registerArt(registry, art);
+        }
         return registry;
     }
+
+    private static void registerArt(ObjectRendererRegistry registry, StageArt art) {
+        registry.register(ObjectType.MONSTER, (g2, obj, state, camera, nearby) -> {
+            int px = camera.worldToScreenX(obj.getEffectiveX(state));
+            int py = camera.worldToScreenY(obj.getEffectiveY(state));
+            int pw = camera.toPixels(obj.getWidth());
+            art.drawGolem(g2, px, py, pw, camera.toPixels(obj.getHeight()));
+            if (nearby) { // main의 몬스터 렌더링과 같은 접근 안내
+                drawPrompt(g2, obj.getInteractPrompt(), px + pw / 2, py - 6);
+            }
+        });
+        Renderer chest = (g2, obj, state, camera, nearby) -> {
+            int px = camera.worldToScreenX(obj.getEffectiveX(state));
+            int py = camera.worldToScreenY(obj.getEffectiveY(state));
+            int pw = camera.toPixels(obj.getWidth());
+            int ph = camera.toPixels(obj.getHeight());
+            art.drawChest(g2, px, py, pw, ph, state.isObjectResolved(obj.getId()));
+            if (nearby) {
+                drawPrompt(g2, obj.getInteractPrompt(), px + pw / 2, py - 6);
+            }
+        };
+        // 일반 상자와 미믹은 전투 전에 구분할 수 없도록 완전히 같은 그림·같은 코드로 그린다
+        registry.register(ObjectType.CHEST, chest);
+        registry.register(ObjectType.MIMIC, chest);
+        registry.register(ObjectType.TRAP, (g2, obj, state, camera, nearby) -> {
+        });
+        registry.register(ObjectType.EXIT, (g2, obj, state, camera, nearby) -> art.drawDoor(g2,
+                camera.worldToScreenX(obj.getEffectiveX(state)), camera.worldToScreenY(obj.getEffectiveY(state)),
+                camera.toPixels(obj.getWidth()), camera.toPixels(obj.getHeight())));
+        registry.register(ObjectType.MOVE_PLATFORM, (g2, obj, state, camera, nearby) -> art.drawPlatform(g2,
+                camera.worldToScreenX(obj.getEffectiveX(state)), camera.worldToScreenY(obj.getEffectiveY(state)),
+                camera.toPixels(obj.getWidth()), camera.toPixels(obj.getHeight())));
+    }
+
 
     void register(ObjectType type, Renderer renderer) {
         renderers.put(type, renderer);
