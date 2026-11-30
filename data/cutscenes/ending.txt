@@ -1,0 +1,13 @@
+# 배경이미지|화자이미지|화자|대사
+game-wallpaper.png|portrait_protagonist.png|키보드 용사|드디어 찾았다! 램이야 램!
+bg_throne_room.png|||20분 뒤 . . .
+bg_throne_room.png|portrait_king.png|왕|드디어 돌아왔군! 내 램은 찾았나?
+bg_throne_room.png|portrait_protagonist.png|키보드 용사|여기 있습니다.
+bg_throne_room.png|portrait_king.png|왕|하하하하! 대단해! 여봐라! 지금 당장 조립해보거라!
+bg_throne_room.png|portrait_protagonist.png|키보드 용사|저 이제 집 가도 되죠?
+bg_throne_room.png|portrait_king.png|왕|그런데 짐의 그래픽카드가 조금 딸리는 것이 아닌가 하는 느낌이 난다네...
+bg_throne_room.png|portrait_king.png|왕|...혹시 시간나면 또 옆 나라에서 빌려오겠나?
+bg_throne_room.png|portrait_protagonist.png|키보드 용사|17시 지났는데요. 퇴근해도 되죠?
+bg_throne_room.png|portrait_king.png|왕|엣헴! 들어온 지 얼마나 되었다고 정시퇴근이야! 당장 출동해라!
+bg_throne_room.png|portrait_protagonist.png|키보드 용사|그럼 저 야근수당 나오나요?
+bg_throne_room.png|portrait_king.png|왕|...어서 우리 왕국의 미래를 구하러 나아가거라!

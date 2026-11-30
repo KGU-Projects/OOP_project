@@ -52,6 +52,7 @@ public class GameScreen extends BaseScreen {
     private static final int STAGE_CLEAR_DELAY_MS = 1200;
     private static final int ALL_CLEAR_DELAY_MS = 5000;
     private static final int PAUSE_DRAWER_WIDTH = 340;
+    private static final String ENDING_CUTSCENE_ID = "ending";
     private static final Color BG = Color.BLACK;
     private static final Color FG = Color.WHITE;
 
@@ -296,8 +297,14 @@ public class GameScreen extends BaseScreen {
             }
             return;
         }
+
         gameService.endGame();
-        if (onGameScreen) {
+        if (!onGameScreen) {
+            return;
+        }
+        if (screenManager.getScreen(ScreenType.CUTSCENE) instanceof CutsceneScreen cutsceneScreen) {
+            cutsceneScreen.play(ENDING_CUTSCENE_ID, () -> screenManager.show(ScreenType.START));
+        } else {
             screenManager.show(ScreenType.START);
         }
     }
@@ -581,7 +588,7 @@ public class GameScreen extends BaseScreen {
                     new SketchButton(assets, SketchAssets.BUTTON_WIDE, "불러오기", load),
                     new SketchButton(assets, SketchAssets.BUTTON_WIDE, "나가기", exit),
             };
-            String[] names = {"pauseResume", "pauseLoad", "pauseExit"};
+            String[] names = { "pauseResume", "pauseLoad", "pauseExit" };
             for (int i = 0; i < buttons.length; i++) {
                 buttons[i].setName(names[i]);
                 add(buttons[i]);
