@@ -56,7 +56,7 @@ public final class CodeTypingMiniGameScreen extends BaseScreen {
     private static final Color SUCCESS = new Color(34, 112, 62);
     private static final Color FAILURE = new Color(160, 40, 36);
     private static final int WARN_SECONDS = 10;
-    private static final Dimension BUTTON_SIZE = new Dimension(230, 50);
+    private static final Dimension BUTTON_SIZE = new Dimension(260, 56);
 
     private final ImageLoader loader = new ImageLoader();
     private final SketchAssets assets = new SketchAssets(loader);
@@ -82,12 +82,17 @@ public final class CodeTypingMiniGameScreen extends BaseScreen {
         root.setBorder(new EmptyBorder(20, 48, 16, 48));
         panel.add(root, BorderLayout.CENTER);
 
-        StonePanel header = stoneCard(new GridLayout(0, 1, 0, 0), new EmptyBorder(8, 30, 8, 30));
-        header.setPreferredSize(new Dimension(0, 96));
+        // 라벨마다 자기 글꼴 높이만큼 차지하게 BoxLayout 사용 (같은 높이로 나누면 큰 제목이 잘린다)
+        StonePanel header = stoneCard(null, new EmptyBorder(12, 30, 14, 30));
+        header.setLayout(new javax.swing.BoxLayout(header, javax.swing.BoxLayout.Y_AXIS));
         header.setName("miniGameHeader");
-        header.add(label("RECOVERY PROTOCOL", GameFonts.hand(17f), INK_MUTED));
-        header.add(label("코드 타자 미니게임", GameFonts.hand(34f), INK));
-        header.add(label("제한 시간 안에 아래 코드를 정확히 입력하세요.", GameFonts.text(Font.PLAIN, 14), INK_MUTED));
+        for (JLabel l : new JLabel[] {
+                label("RECOVERY PROTOCOL", GameFonts.hand(18f), INK_MUTED),
+                label("코드 타자 미니게임", GameFonts.hand(38f), INK),
+                label("제한 시간 안에 아래 코드를 정확히 입력하세요.", GameFonts.text(Font.PLAIN, 17), INK)}) {
+            l.setAlignmentX(Component.LEFT_ALIGNMENT);
+            header.add(l);
+        }
         root.add(header, BorderLayout.NORTH);
 
         cards.setOpaque(false);
@@ -132,8 +137,8 @@ public final class CodeTypingMiniGameScreen extends BaseScreen {
         timeBar.setStringPainted(false);
         timeBar.setPreferredSize(new Dimension(0, 20));
         timeBar.setUI(new TimeBarUI());
-        progressLabel.setFont(GameFonts.text(Font.PLAIN, 14));
-        progressLabel.setForeground(INK_MUTED);
+        progressLabel.setFont(GameFonts.text(Font.BOLD, 16));
+        progressLabel.setForeground(INK);
         progressLabel.setHorizontalAlignment(JLabel.RIGHT);
         JPanel barBox = new JPanel(new BorderLayout(0, 4));
         barBox.setOpaque(false);
@@ -147,15 +152,20 @@ public final class CodeTypingMiniGameScreen extends BaseScreen {
         codePrompt.setName("miniGameCodePrompt");
         codePrompt.setEditable(false);
         codePrompt.setFocusable(false);
-        codePrompt.setFont(GameFonts.code(20f));
+        codePrompt.setFont(GameFonts.code(22f));
         codePrompt.setForeground(CODE_TEXT);
         codePrompt.setBackground(CODE_BG);
         codePrompt.setBorder(new EmptyBorder(8, 20, 8, 20));
-        JPanel fields = new JPanel(new GridLayout(2, 1, 0, 10));
+        JPanel fields = new JPanel(new GridBagLayout()); // 남는 높이를 제시 칸 55 : 입력 칸 45로 나눈다
         fields.setOpaque(false);
-        fields.add(section("입력할 코드", codeScroll(codePrompt, CODE_EDGE)));
+        StonePanel promptSection = section("입력할 코드", codeScroll(codePrompt, CODE_EDGE));
+        promptSection.setPreferredSize(new Dimension(0, 1));
+        java.awt.GridBagConstraints pc = new java.awt.GridBagConstraints();
+        pc.gridx = 0; pc.gridy = 0; pc.weightx = 1; pc.weighty = 0.55; pc.fill = java.awt.GridBagConstraints.BOTH;
+        pc.insets = new java.awt.Insets(0, 0, 10, 0);
+        fields.add(promptSection, pc);
 
-        codeInput.setFont(GameFonts.code(20f));
+        codeInput.setFont(GameFonts.code(22f));
         codeInput.setName("miniGameCodeInput");
         codeInput.setForeground(INPUT_TEXT);
         codeInput.setBackground(CODE_BG);
@@ -180,7 +190,10 @@ public final class CodeTypingMiniGameScreen extends BaseScreen {
             }
         });
         StonePanel inputSection = section("코드 입력", codeScroll(codeInput, INPUT_EDGE));
-        fields.add(inputSection);
+        inputSection.setPreferredSize(new Dimension(0, 1));
+        java.awt.GridBagConstraints ic = new java.awt.GridBagConstraints();
+        ic.gridx = 0; ic.gridy = 1; ic.weightx = 1; ic.weighty = 0.45; ic.fill = java.awt.GridBagConstraints.BOTH;
+        fields.add(inputSection, ic);
         challengePanel.add(fields, BorderLayout.CENTER);
 
         JButton submit = button("코드 제출");
@@ -209,11 +222,11 @@ public final class CodeTypingMiniGameScreen extends BaseScreen {
         JLabel heading = label(success ? "복구 코드 통과" : "도전 실패", GameFonts.hand(48f), success ? SUCCESS : FAILURE);
         heading.setHorizontalAlignment(JLabel.CENTER);
         JLabel detail = success
-                ? label("HP를 모두 회복하고 같은 전투로 돌아갑니다.", GameFonts.text(Font.PLAIN, 18), INK)
+                ? label("HP를 모두 회복하고 같은 전투로 돌아갑니다.", GameFonts.text(Font.BOLD, 20), INK)
                 : failureMessage;
         detail.setHorizontalAlignment(JLabel.CENTER);
         if (!success) {
-            failureMessage.setFont(GameFonts.text(Font.PLAIN, 18));
+            failureMessage.setFont(GameFonts.text(Font.BOLD, 20));
             failureMessage.setForeground(INK);
         }
         card.add(heading);
@@ -248,7 +261,7 @@ public final class CodeTypingMiniGameScreen extends BaseScreen {
     /** 석판 안에 제목과 내용을 담은 칸. 코드 칸은 석판 안쪽의 어두운 상자로 구분한다. */
     private StonePanel section(String title, Component content) {
         StonePanel section = stoneCard(new BorderLayout(0, 8), new EmptyBorder(12, 18, 16, 18));
-        section.add(label(title, GameFonts.hand(24f), INK), BorderLayout.NORTH);
+        section.add(label(title, GameFonts.hand(28f), INK), BorderLayout.NORTH);
         section.add(content, BorderLayout.CENTER);
         return section;
     }

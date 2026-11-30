@@ -92,9 +92,9 @@ public final class AudioSettingsDialog {
 
         muteBox.setOpaque(false);
         muteBox.setForeground(INK);
-        muteBox.setFont(GameFonts.text(Font.BOLD, 15));
-        selectedFile.setForeground(INK_MUTED);
-        selectedFile.setFont(GameFonts.text(Font.PLAIN, 14));
+        muteBox.setFont(GameFonts.text(Font.BOLD, 17));
+        selectedFile.setForeground(INK);
+        selectedFile.setFont(GameFonts.text(Font.BOLD, 16));
 
         controls.add(sectionLabel("배경 음악 음량"));
         controls.add(bgmSlider);
@@ -128,7 +128,7 @@ public final class AudioSettingsDialog {
         JSlider slider = new JSlider(0, 100, Math.round(initial * 100));
         slider.setOpaque(false);
         slider.setForeground(INK);
-        slider.setFont(GameFonts.text(Font.PLAIN, 12));
+        slider.setFont(GameFonts.text(Font.BOLD, 14));
         slider.setMajorTickSpacing(25);
         slider.setPaintTicks(true);
         slider.setPaintLabels(true);

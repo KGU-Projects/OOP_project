@@ -41,9 +41,9 @@ public class NicknamePopup extends JPanel {
     private static final Color FIELD_BG = new Color(31, 29, 33);
     private static final Color FIELD_TEXT = new Color(238, 240, 244);
     private static final Color FIELD_EDGE = new Color(214, 170, 70);
-    private static final Color ERROR_COLOR = new Color(160, 40, 36);
+    private static final Color ERROR_COLOR = new Color(140, 20, 20);
     private static final int BOX_WIDTH = 540;
-    private static final int BOX_HEIGHT = 290;
+    private static final int BOX_HEIGHT = 372;
 
     private final transient SketchAssets assets = new SketchAssets(new ImageLoader());
 
@@ -93,8 +93,8 @@ public class NicknamePopup extends JPanel {
         titleLabel.setForeground(INK);
 
         JLabel ruleLabel = new JLabel("1~12자의 한글, 영문, 숫자");
-        ruleLabel.setFont(GameFonts.text(Font.PLAIN, 14));
-        ruleLabel.setForeground(INK_MUTED);
+        ruleLabel.setFont(GameFonts.text(Font.BOLD, 17));
+        ruleLabel.setForeground(INK);
 
         nicknameField.setFont(GameFonts.text(Font.PLAIN, 20));
         nicknameField.setForeground(FIELD_TEXT);
@@ -107,8 +107,11 @@ public class NicknamePopup extends JPanel {
         nicknameField.setMaximumSize(new Dimension(360, 46));
         nicknameField.addActionListener(e -> submit()); // Enter 키
 
-        messageLabel.setFont(GameFonts.text(Font.BOLD, 14));
+        messageLabel.setFont(GameFonts.text(Font.BOLD, 17));
         messageLabel.setForeground(ERROR_COLOR);
+        // 긴 오류 문구는 두 줄까지 줄바꿈되도록 높이를 확보한다
+        messageLabel.setPreferredSize(new Dimension(BOX_WIDTH - 88, 60));
+        messageLabel.setMaximumSize(new Dimension(BOX_WIDTH - 88, 60));
 
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 16, 0));
         buttonPanel.setOpaque(false);
@@ -169,7 +172,8 @@ public class NicknamePopup extends JPanel {
     }
 
     private void showError(String message) {
-        messageLabel.setText(message);
+        String text = message == null ? " " : message.replace("&", "&amp;").replace("<", "&lt;");
+        messageLabel.setText("<html><table width=\"" + (BOX_WIDTH - 100) + "\"><tr><td align=\"center\"><b>" + text + "</b></td></tr></table></html>");
         nicknameField.requestFocusInWindow();
         nicknameField.selectAll();
     }
