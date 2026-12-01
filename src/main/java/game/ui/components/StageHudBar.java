@@ -1,5 +1,6 @@
 package game.ui.components;
 
+import game.model.SaveData;
 import game.model.GameState;
 import game.model.ItemType;
 import game.model.Stage;
@@ -184,7 +185,7 @@ public class StageHudBar extends JPanel {
             stageNumber = number;
             repaint();
         }
-        setIfChanged(stageText, "STAGE " + number);
+        setIfChanged(stageText, "STAGE " + SaveData.displayStageNo(number));
         if (hearts.getHp() != state.getHp() || hearts.getMaxHp() != state.getMaxHp()) {
             hearts.setHp(state.getHp(), state.getMaxHp());
         }

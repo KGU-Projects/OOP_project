@@ -191,8 +191,8 @@ public class LoadScreen extends BaseScreen {
                     SaveData data = dataOpt.get();
                     int nextStage = data.getNextStageNo();
                     title = gameService.hasStage(nextStage)
-                            ? "STAGE " + nextStage
-                            : "STAGE " + data.getClearedStage() + " (CLEAR)";
+                            ? "STAGE " + SaveData.displayStageNo(nextStage)
+                            : "STAGE " + SaveData.displayStageNo(data.getClearedStage()) + " (CLEAR)";
                     detail = String.format("HP %d  |  SCORE %d  |  저장: %s",
                             data.getHp(),
                             data.getScore(),

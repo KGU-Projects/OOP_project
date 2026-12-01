@@ -3,6 +3,7 @@ package game.ui.screens;
 import game.common.ScreenType;
 import game.model.AnswerResult;
 import game.model.GameState;
+import game.model.SaveData;
 import game.model.ItemType;
 import game.model.object.GameObject;
 import game.model.quiz.Quiz;
@@ -151,7 +152,7 @@ public class GameScreen extends BaseScreen {
                     return;
                 }
             }
-            showStageIntro("STAGE " + state.getStage().getNumber() + " - " + state.getStage().getTitle(), 2.0);
+            showStageIntro("STAGE " + SaveData.displayStageNo(state.getStage().getNumber()) + " - " + state.getStage().getTitle(), 2.0);
         }
         if (!gameLoop.isRunning()) {
             gameLoop.start();
@@ -267,7 +268,7 @@ public class GameScreen extends BaseScreen {
         if (state.isStageCleared() && !stageClearTransitionScheduled) {
             stageClearTransitionScheduled = true;
             int savedSlot = gameService.autoSaveOnStageClear();
-            boolean lastStage = !gameService.hasStage(state.getStage().getNumber() + 1);
+            boolean lastStage = !gameService.hasStage(SaveData.nextStageAfter(state.getStage().getNumber()));
             int delayMs = lastStage ? ALL_CLEAR_DELAY_MS : STAGE_CLEAR_DELAY_MS;
             if (lastStage) {
                 canvas.setClearNotice("ALL CLEAR!  최종 점수 " + state.getScore());
@@ -290,7 +291,7 @@ public class GameScreen extends BaseScreen {
             return;
         }
         boolean onGameScreen = screenManager != null && screenManager.getCurrentType() == ScreenType.GAME;
-        int nextStageNo = clearedState.getStage().getNumber() + 1;
+        int nextStageNo = SaveData.nextStageAfter(clearedState.getStage().getNumber());
         if (gameService.hasStage(nextStageNo) && gameService.loadStage(nextStageNo)) {
             if (onGameScreen) {
                 screenManager.show(ScreenType.GAME);

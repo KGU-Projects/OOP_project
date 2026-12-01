@@ -1,5 +1,6 @@
 package game.ui.components;
 
+import game.model.SaveData;
 import game.common.GameConstants;
 import game.model.GameState;
 import game.model.Stage;
@@ -268,7 +269,7 @@ public final class MiniMap {
         } else {
             g2.setFont(GameFonts.hand((float) (56 * k)));
             FontMetrics fm = g2.getFontMetrics();
-            String num = String.valueOf(stage.getNumber());
+            String num = String.valueOf(SaveData.displayStageNo(stage.getNumber()));
             g2.setColor(ink);
             g2.drawString(num, cx - fm.stringWidth(num) / 2, cy + (fm.getAscent() - fm.getDescent()) / 2);
         }

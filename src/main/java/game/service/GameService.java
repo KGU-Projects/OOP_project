@@ -34,7 +34,7 @@ public class GameService {
     private static final int WRONG_ANSWER_DAMAGE = 1;
     private static final int ENEMY_DAMAGE = 1;
     // 파일에 적 HP가 0이면 이걸로
-    private static final int DEFAULT_ENEMY_HP = 3;
+    private static final int DEFAULT_ENEMY_HP = 1;
     // 일반 상자랑 같은 점수
     private static final int KEY_CHEST_SCORE = 50;
 
@@ -141,7 +141,9 @@ public class GameService {
             if (stage.isEmpty()) {
                 return stages;
             }
-            stages.add(stage.get());
+            if (no != GameConstants.SKIPPED_STAGE) {
+                stages.add(stage.get());
+            }
         }
     }
 

@@ -28,4 +28,7 @@ public final class GameConstants {
 
     private GameConstants() {
     }
+
+    // 시연 시간 단축용으로 건너뛰는 스테이지 번호. 되돌리려면 0으로 둔다.
+    public static final int SKIPPED_STAGE = 3;
 }

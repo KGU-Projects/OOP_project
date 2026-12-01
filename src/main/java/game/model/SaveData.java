@@ -1,5 +1,7 @@
 package game.model;
 
+import game.common.GameConstants;
+
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.EnumMap;
@@ -49,9 +51,21 @@ public class SaveData {
         return Collections.unmodifiableMap(copy);
     }
 
+    /** 화면에 보여줄 번호. 생략한 스테이지 뒤의 번호는 하나씩 당겨서 보여준다(파일·저장 번호는 그대로). */
+    public static int displayStageNo(int stageNo) {
+        boolean afterSkipped = GameConstants.SKIPPED_STAGE > 0 && stageNo > GameConstants.SKIPPED_STAGE;
+        return afterSkipped ? stageNo - 1 : stageNo;
+    }
+
     /** 이어하기로 시작할 스테이지 번호. */
     public int getNextStageNo() {
-        return clearedStage + 1;
+        return nextStageAfter(clearedStage);
+    }
+
+    /** 클리어한 스테이지의 다음 번호. 시연에서 생략하는 스테이지는 건너뛴다. */
+    public static int nextStageAfter(int stageNo) {
+        int next = stageNo + 1;
+        return next == GameConstants.SKIPPED_STAGE ? next + 1 : next;
     }
 
     public int getClearedStage() {

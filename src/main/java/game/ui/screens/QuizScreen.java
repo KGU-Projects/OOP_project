@@ -1,5 +1,6 @@
 package game.ui.screens;
 
+import game.model.SaveData;
 import game.model.quiz.ChoiceQuiz;
 import game.model.quiz.InputQuiz;
 import game.model.quiz.Quiz;
@@ -689,7 +690,7 @@ public class QuizScreen extends BaseScreen {
     public void setStageNumber(int stageNumber) {
         this.stageNumberOverride = Math.max(0, stageNumber);
         if (currentQuiz != null) {
-            stageLabel.setText("STAGE " + (stageNumberOverride > 0 ? stageNumberOverride : currentQuiz.getStageNo()));
+            stageLabel.setText("STAGE " + SaveData.displayStageNo(stageNumberOverride > 0 ? stageNumberOverride : currentQuiz.getStageNo()));
         }
         applyStageBackground(stageNumberOverride);
     }
@@ -824,7 +825,7 @@ public class QuizScreen extends BaseScreen {
 
         closePopup();
         resetQuestionView();
-        stageLabel.setText("STAGE " + (stageNumberOverride > 0 ? stageNumberOverride : quiz.getStageNo()));
+        stageLabel.setText("STAGE " + SaveData.displayStageNo(stageNumberOverride > 0 ? stageNumberOverride : quiz.getStageNo()));
 
         QuestionParts parts = splitQuestion(quiz.getQuestion());
         questionPrompt = parts.prompt();
