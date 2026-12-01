@@ -1,5 +1,5 @@
 # 배경이미지|화자이미지|화자|대사
-game-wallpaper.png|portrait_protagonist.png|키보드 용사|드디어 찾았다! 램이야 램!
+bg_ram_found.png|portrait_protagonist.png|키보드 용사|드디어 찾았다! 램이야 램!
 bg_throne_room.png|||20분 뒤 . . .
 bg_throne_room.png|portrait_king.png|왕|드디어 돌아왔군! 내 램은 찾았나?
 bg_throne_room.png|portrait_protagonist.png|키보드 용사|여기 있습니다.
